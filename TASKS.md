@@ -3,8 +3,8 @@
 | Этап | Status | Результат |
 |---|---|---|
 | M0 | done | Требования, архитектура, ограничения, план, runtime в GitHub; регистрация отдельным handoff |
-| M1 | todo | Security/compatibility prototype и решение go/no-go |
-| M2 | todo | Локальная библиотека, импорт/обновление, viewer integration |
+| M1 | blocked | Частичный [probe](docs/M1-PROBE.md); NO-GO active HTML, требуется согласование альтернативы |
+| M2 | todo | Локальная библиотека, импорт/обновление, viewer integration; зависит от M1 |
 | M3 | todo | PWA, offline, восстановление сессии |
 | M4 | todo | Backup, end-to-end тесты, публикация, приёмка Android |
 
