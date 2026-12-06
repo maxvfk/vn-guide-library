@@ -1,0 +1,29 @@
+# Архитектура — M0, проектная спецификация
+
+## Компоненты
+- Shell: каталог, импорт, просмотр, обновление, backup, сообщения об ошибках.
+- GuideProvider: list(), get(id) -> descriptor + bytes; операции импорта/изменения принадлежат local library service, а не обязательно каждому provider. SourceRef = providerId + sourceId; стабильный libraryId назначается локально. LocalGuideProvider — единственный в MVP.
+- IndexedDB: versioned stores guides (libraryId, sourceRef, title, rawHtml, contentHash, gameId/edition при наличии, timestamps), guideState (libraryId, storage map, revision), sessions (libraryId, adapter version, section/route, scroll, spoiler preference), appMeta (lastOpened, schemaVersion). Запись прогресса атомарна по guideId; хранить оригинальный HTML отдельно от временного viewer document.
+- Viewer adapter: detect(raw), prepare(raw, snapshot), capture/restore session, compatibility report. Отдельный профиль для автономного шаблона с embedded JSON и localStorage; generic HTML ограничен. Детектировать структуру без исполнения JS. Не предполагать стабильность внутренних DOM/API у произвольного HTML.
+- Service worker: versioned app-shell cache, относительные URL и scope репозитория; не кешировать чужие приложения/запросы. Обновление SW не удаляет IndexedDB. Показать offline-ready после успешного кеширования. Manifest start_url/scope относительные.
+- Backup: версионированный локальный файл с HTML, метаданными, прогрессом и сессиями. Валидация размеров/схемы, предпросмотр конфликтов, атомарное применение, отказ без частичных изменений.
+
+## Изоляция и мост (гипотеза M1, не готовая реализация)
+Использовать iframe sandbox="allow-scripts" без allow-same-origin; opaque origin не имеет native localStorage. Не вставлять импортированный HTML в DOM оболочки. Создавать временный документ через безопасный parser/serializer, первым вставлять политику CSP и bootstrap до любых скриптов гайда; не полагаться на regex для обработки произвольного HTML. Отдельный синтетический fixture для проверки порядка исполнения.
+
+Bootstrap получает только снимок текущего гайда и имитирует синхронные getItem/setItem/removeItem/clear/key/length (проверить возможность подмены Window.localStorage в Chrome). Записи передаёт асинхронно в host. Не обещать совместимость с каждым способом доступа к Storage. Не передавать данные других гайдов или оболочки. Протокол с версией, message type, revision, session binding, проверкой event.source и текущего iframe; origin null не является идентификатором доверия. Предпочтителен выделенный MessageChannel после привязки. Строгие схемы, ограничения объёма/частоты, никаких произвольных URL/команд/ключей хост-хранилища. Отклонять устаревшие сообщения от закрытого viewer. Открывать один активный viewer; политика concurrent tabs — конфликт по revision, не молчаливое перетирание.
+
+Синхронный Storage shim не означает синхронную запись IndexedDB. Host подтверждает transaction completion, показывает pending/error, сохраняет сразу при изменении, не рассчитывает на unload. При немедленном убийстве процесса до подтверждения последние изменения могут потеряться. Нужен тест acknowledged durability.
+
+## Модель угроз
+- Публичный origin maxvfk.github.io разделяется с другими Pages-проектами; path не является security boundary. DB/cache namespace и SW scope исключают случайные коллизии, но не дают изоляции между доверенными оболочками одного origin. Импортированный JS не должен иметь этот origin.
+- CSP (default-src none; разрешения только для требуемых inline scripts/styles и локальных data/blob assets после проверки) ограничивает сетевые ресурсы; блокировать формы, top navigation, popups и внешние frame/worker/object. Удалять/блокировать meta refresh, внешние assets, base и неподдержанные возможности. Не использовать allow-same-origin. Ссылки открывать только контролируемым способом с явным действием пользователя; не передавать приватные данные в URL. File dialogs, confirm и export требуют отдельных безопасных адаптеров либо честного сообщения о несовместимости.
+- Важно: sandbox/CSP не гарантируют отсутствие утечки через собственную навигацию iframe или все browser side channels. Исполнение активного HTML — только для доверенных локальных файлов после предупреждения. Не заявлять, что произвольный злонамеренный код безопасен. Для недоверенного HTML — отказ или data-only renderer, без JS. M1 обязан проверить navigation/network escape; если политика privacy не достигается, не выпускать активный viewer в MVP без согласованного альтернативного решения.
+- Отдельные тесты на parent DOM, cookies, localStorage/IndexedDB других приложений, Service Worker registration, forged postMessage, сетевые запросы, self/top navigation, popups, внешние ресурсы, инъекции в title/backup.
+- Данные браузера могут быть удалены при очистке, eviction, переустановке/смене профиля. StorageManager.persist() best effort; backup — необходимый механизм.
+
+## Совместимость с существующим форматом (проверено чтением примера, не запуском)
+Автономный HTML содержит CSS, JS и script type=application/json; game.id + edition, routes, chapters, steps, endings, collections; прогресс через localStorage с ключом, зависящим от game.id и edition; отдельный ключ пользовательских изменений; экспорт/импорт JSON; навигация хранится в переменных и при старте сбрасывается. Нужно восстановить состояние через адаптер, а не ожидать встроенной поддержки. Для проверки синтетический шаблон с теми же контрактами, без реального содержимого. При смене game identity предупреждать, не смешивать данные.
+
+## Решение после M1
+Зафиксировать результаты Chromium desktop и фактического Android (если доступен). Успех требует доказанной изоляции хоста, сохранения подтверждённого прогресса и восстановления навигации. При провале — предложить data-only адаптер, отдельный origin или иной согласованный вариант; не расширять sandbox. При отсутствии физического телефона результат M1 остаётся условным до ручного теста.

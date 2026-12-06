@@ -1,0 +1,19 @@
+# Never store real guides or personal exports in the repository.
+# Keep actual user material outside the checkout.
+private/
+local/
+local-guides/
+guides/
+backups/
+exports/
+*.backup.json
+*_progress.json
+*_guide_data.json
+*_guide_RU.html
+*_offline_guide.html
+.env
+.env.*
+node_modules/
+playwright-report/
+test-results/
+.DS_Store
