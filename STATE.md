@@ -1,18 +1,23 @@
 # Текущее состояние
 
-## M1/M2 Remediation
+## Сейчас — M3
 
-Data-only renderer D-009 и локальная библиотека находятся в PR #1, ветка `m1/viewer-probe`. Исправления основаны на ревью Neon коммита `21214663c3855a28ed4cacd650a7c3862391dec1`. Приёмка требует результата CI на итоговом head и повторного независимого ревью. [Ревью Neon](https://github.com/maxvfk/vn-guide-library/pull/1#issuecomment-7465536079)
+2026-12-07: владелец одобрил merge PR #1 и переход к M3. M1/M2 приняты по итогам real-origin тестов, CI и независимого ревью. Squash merge: [c92fa92](https://github.com/maxvfk/vn-guide-library/commit/c92fa92c2a389da803f7c312115d05f43b0c1869). Reviewed head: `c84781ac07371fbb87ac550ee60e021bc9fae039`.
 
-- GitHub Actions закреплён на `ubuntu-24.04`, тест использует Chromium Playwright по умолчанию.
-- Хранилище v2 разделяет метаданные, прогресс и сессии с payloads и мигрирует записи v1 в одной транзакции. Каталог и сохранение работают без доступа к тяжёлым payloads.
-- Приложение разделено на ES modules. Синтетические регрессии проверяют схему и проекцию v1, инертность импорта, холодный перезапуск, сохранение прогресса при обновлении, конфликт вкладок, переподключение и сохранность фокуса/спойлеров.
-- Локальный прогон `CHROMIUM_PATH=/usr/bin/chromium python tests/test_data_only.py` прошёл все шесть групп на Playwright 1.57.0 и Chromium 156.0.8078.79. Тест использовал два HTTP origin на `127.0.0.1`, настоящий IndexedDB и Web Crypto. Cloud proxy вернул HTTP 403 при установке bundled Chromium, поэтому для локальной проверки использован системный браузер.
-- Итоговые результаты GitHub Actions и disposition замечаний фиксируются в отчёте remediation в PR #1.
+- [CI run 47708235556](https://github.com/maxvfk/vn-guide-library/actions/runs/47708235556): success, 6/6 групп.
+- [Remediation Codex](https://github.com/maxvfk/vn-guide-library/pull/1#issuecomment-7465892893).
+- [Повторное ревью Neon](https://github.com/maxvfk/vn-guide-library/pull/1#issuecomment-7466235151): READY TO MERGE, все 10 P1/P2 закрыты, новых P0/P1/P2 нет; независимые тесты реального IndexedDB и атомарного отката миграции пройдены.
+- M1/M2: data-only, ES modules, IndexedDB v2 с раздельными payload/state, очередь сохранения и проверенная миграция. Реальные гайды не публиковались.
+
+## Следующий шаг
+
+M3 разрешён. Выполнить критерии A–G в [TASKS.md](TASKS.md) в отдельном PR от актуального main: PWA shell, SW/offline/update, active guide и позиция, поиск внутри гайда, persistent storage, оставшиеся P3. Не переходить к M4 и не публиковать приложение без отдельного разрешения.
 
 ## Открыто
 
-- Физический Android Chrome и standalone PWA относятся к релизному gate M4. Проверки используются только с синтетическими fixtures.
-- Системные диалоги сохранены в M1/M2. Поведение popup на физическом Android остаётся открытым.
-- Семантические изменения существующих ключей прогресса проверяет пользователь. Несовместимое обновление отклоняется до появления backup.
-- M3 заблокирован решением координатора. Поиск внутри гайда запланирован в M3. Legacy progress import запланирован в M4. HTML-only разделы и JSON editor остаются вне MVP.
+- Smoke-test актуального рендерера на приватных schema v1 файлах владельца, особенно строгие ID. Полная совместимость частной библиотеки не доказана; проверка локально, без публикации.
+- Физический Android и standalone PWA — релизный gate M4; системные диалоги/popup, квоты и eviction пока не проверены.
+- P3-B (устаревший overview/catалог при межвкладочных изменениях) и P3-C (Actions Node 20) — M3. P3-A (ID) — smoke-test.
+- Семантические изменения существующих ключей прогресса проверяет пользователь. Несовместимое обновление отклоняется до backup.
+- Backup и legacy progress import — M4; HTML-only разделы и JSON editor вне MVP.
+- Общий origin GitHub Pages сохраняет общие границы доступа и квоты. Локальная проекция глобального реестра требует refresh при доступе (issue #6).
