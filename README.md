@@ -27,6 +27,7 @@ python -m playwright install chromium
 python scripts/update_shell.py --check
 python tests/test_data_only.py
 python tests/test_m3_pwa.py
+python tests/test_m3_remediation.py
 ```
 
 После изменения файлов оболочки выполните `python scripts/update_shell.py`. Для проверки с установленным Chromium можно явно задать `CHROMIUM_PATH`. [Результаты и статус](STATE.md).

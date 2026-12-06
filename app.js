@@ -22,8 +22,8 @@ const provider = new LocalGuideProvider();
 let view;
 let starting;
 
-async function library({ preserveStatus = false } = {}) {
-  view = await showCatalog(body, store, provider, { open, say });
+async function library({ beforeShow, preserveStatus = false } = {}) {
+  view = await showCatalog(body, store, provider, { open, say, beforeShow });
   window.scrollTo(0, 0);
   if (!preserveStatus) say('');
 }

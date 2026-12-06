@@ -35,7 +35,7 @@ async function importFiles(files, store, provider) {
   return { messages, failed };
 }
 
-export async function showCatalog(root, store, provider, { open, say }) {
+export async function showCatalog(root, store, provider, { open, say, beforeShow }) {
   let records = await store.list();
   const panel = el('fieldset', undefined, 'catalog');
   const file = el('input');
@@ -135,8 +135,10 @@ export async function showCatalog(root, store, provider, { open, say }) {
   sort.addEventListener('change', draw);
   draw();
   append(panel, file, append(el('div', undefined, 'row'), search, sort), list);
-  root.replaceChildren(el('h1', 'Библиотека'),
+  const contents = append(document.createDocumentFragment(), el('h1', 'Библиотека'),
     paragraph('Импортируйте HTML со встроенным initial-guide JSON v1. Разделы, доступные только в исходном HTML, не переносятся.', 'muted'),
     panel);
+  if (beforeShow) await beforeShow();
+  root.replaceChildren(contents);
   return { async flush() { await operation; return true; } };
 }

@@ -5,7 +5,7 @@
 | M0 | done | Runtime, требования, регистрация в GitHub |
 | M1 | done | Data-only, CI 47708235556, повторное ревью Neon; принят владельцем, PR #1 слит |
 | M2 | done | Локальная библиотека, IndexedDB v2, remediation; PR #1 слит |
-| M3 | review | PWA, offline, восстановление чтения, поиск внутри гайда и persistent storage |
+| M3 | remediation review | PWA, offline, восстановление чтения, поиск внутри гайда и persistent storage. PR #2 |
 | M4 | запланирован | Backup, legacy progress import, end-to-end тесты, публикация по согласованию, приёмка Android |
 
 ## M1 — критерии D-009
@@ -38,13 +38,15 @@
 
 | Критерий | Автоматическая проверка |
 |---|---|
-| A | Manifest и размеры PNG, Chromium installability, scope и CSP при загрузке из `/vn-guide-library/`. |
-| B | Настоящие SW install/activate, offline, повтор после сорванного precache, сохранение предыдущего shell, ожидание принятых записей перед обновлением и изоляция соседних кешей. |
-| C | Offline reload и offline cold restart, восстановление раздела, позиции и details, явный выход, миграции v1/v2, fallback, сохранение быстрых действий и защита от устаревшего токена вкладки. |
+| A | Manifest и размеры PNG, Chromium installability, scope и CSP при загрузке из `/vn-guide-library/`. Свой SW регистрируется при наличии корневого worker соседа. |
+| B | Настоящие SW install/activate, offline, повтор после сорванного precache, сохранение предыдущего shell, online repair одного файла и всего кеша, повтор после offline loss, несовпадение релиза, несколько вкладок, последовательные обновления и изоляция соседних кешей. |
+| C | Offline reload и offline cold restart, восстановление раздела, позиции и details, явный выход, миграции v1/v2, fallback, сохранение быстрых действий, отдельный retry позиции, отказ чтения каталога и защита от устаревшего токена вкладки. |
 | D | Поиск по синтетическим полям v1, переход и фокус конкретного результата, исключение скрытых результатов и сохранность прогресса. |
 | E | Штатный вызов browser storage API, сценарии granted/denied/unsupported и доступность чтения после отказа. |
 | F | Stale overview, удалённая карточка, строгие ID и CI с обновлёнными actions. |
-| G | `python scripts/update_shell.py --check`, шесть групп M1/M2 и четыре группы M3; CI проверяет SHA head PR. Физический Android и публикация относятся к M4. |
+| G | `python scripts/update_shell.py --check`, шесть групп M1/M2, четыре исходные группы M3 и семь групп M3 Remediation. CI проверяет SHA head PR. Физический Android и публикация относятся к M4. |
+
+Ограничение P3-3 принято. После существенного изменения размеров viewport сохранённый пиксельный отступ может соответствовать другому абзацу. Повторное ревью remediation предшествует приёмке M3. Переход к M4 требует отдельного решения координатора.
 
 Вне M3: backup, legacy progress import, HTML-only разделы, JSON editor, облачные провайдеры, реальная публикация. Системные диалоги допустимо оставить до Android acceptance M4.
 

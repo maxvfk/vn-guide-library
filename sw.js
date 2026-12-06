@@ -1,9 +1,9 @@
 // The generated manifest binds each app-shell response to this worker release.
 // BEGIN GENERATED SHELL
-const VERSION = 'f3202b73217b1ecb7ced';
+const VERSION = 'adffa8e3b8f90a478067';
 const ASSETS = {
-  "app.js": "sha256-lRtxSiD6V1cZ8qo4cpQemH/VhcRsucNjFQ79gRpUAPs=",
-  "catalog.js": "sha256-frIi32jqK+1mI59KBdUjsA/QZMqAmIaO5r5BG0hUeWg=",
+  "app.js": "sha256-6qEYht2VAFUlLEaSRUOT2GaERRs+0giTAyNyk7wFOPc=",
+  "catalog.js": "sha256-piP9c32NPqzOZTZj6j6MzJ6FACZUB9CijX5Uw7Q1hMY=",
   "dom.js": "sha256-xY7qwP5CBhPNqStBtr0fDAJ1RMMArdy+duhEDH4m5qY=",
   "guide-provider.js": "sha256-66VA9X8rHOzfaERt7AlTmRzOuubhqA3hlnYPY/Hf9J0=",
   "guide-search.js": "sha256-mXrTSO5TRpaxFIStTNtMa+bGy6v/RtsVC1DfxHIPbZ8=",
@@ -12,15 +12,15 @@ const ASSETS = {
   "icons/icon-192.png": "sha256-0at5+zl8WNm8mwYMY8OOrsBvs/wcglzOEXx06RBQRMg=",
   "icons/icon-512.png": "sha256-wIL5ImLtIgonCdLb+9SmFA+/77sZ+VZses0CtFnBBBg=",
   "icons/maskable-512.png": "sha256-tbZAbfpnvtzD01RpvSSEesDPYKJ60ny4OqZ5dFwUscI=",
-  "index.html": "sha256-ky9B4nGsYgiGQct1g76F+VkYB+xAjiiVCHJOa4NjoYo=",
+  "index.html": "sha256-/4tX0w87BrBCYw777n0GYvllfH5Yjqic8s94wfRa78Y=",
   "library-store.js": "sha256-u/5u27NfnbVIs6Y1MC1O9qXFCLw9VLv4cfRUkQQiXzU=",
   "manifest.webmanifest": "sha256-pi6qpkrbV2dg/U/qe2om/jpXQAOsGdOo/UzThT4kHZI=",
-  "pwa.js": "sha256-bKOrcU8JyvEdAdZCn/abf4hj2iDxdlGKrL3xgiXnPak=",
+  "pwa.js": "sha256-DsIzurZXuqklj6woOF8SN+tREtF5jEJKT3OoS9/otP0=",
   "reading-position.js": "sha256-BsfJyxNrhNQUDjseAoQtKTF1rKUkfDQRcP/w9GsmPog=",
   "renderer.js": "sha256-Q0TENBvDjb98AUhSnfQhTduRVzX1hViYdRAubiEgsW0=",
   "schema.js": "sha256-QxEKbkqgJvQ6+g8ycRhOwhZ0ruhP+ugIAGG8hDk1Xzo=",
   "styles.css": "sha256-rE856rRQY86Rz6emtsBsaefoC+zVf3ECSGQs77C9xT4=",
-  "viewer.js": "sha256-uj0FicQ07S4+fZnEX14fnTMeLDW7dPFK8rA35Ug4qqg="
+  "viewer.js": "sha256-hQCQVKszpISP8AwC1DUh3wc0kNOGXaTa5XEnvCThh8I="
 };
 // END GENERATED SHELL
 
@@ -31,12 +31,20 @@ const assets = new Map(Object.entries(ASSETS).map(([path, integrity]) =>
   [new URL(path, scope).href, integrity]));
 const entry = new URL('index.html', scope).href;
 
+function verifiedRequest(url) {
+  return new Request(url, { cache: 'reload', integrity: assets.get(url), redirect: 'error' });
+}
+
+async function missingAssets(cache) {
+  const cached = new Set((await cache.keys()).map(request => request.url));
+  return [...assets.keys()].filter(url => !cached.has(url));
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     try {
-      await cache.addAll([...assets].map(([url, integrity]) =>
-        new Request(url, { cache: 'reload', integrity, redirect: 'error' })));
+      await cache.addAll([...assets.keys()].map(verifiedRequest));
     } catch (error) {
       await caches.delete(cacheName);
       throw error;
@@ -57,6 +65,67 @@ self.addEventListener('activate', event => {
   })());
 });
 
+self.addEventListener('message', event => {
+  const [reply] = event.ports;
+  if (event.data !== 'vn-guide-library:offline-status' || !reply) return;
+  event.waitUntil((async () => {
+    let ready = false;
+    try {
+      if (await caches.has(cacheName)) ready = (await missingAssets(await caches.open(cacheName))).length === 0;
+    } finally {
+      reply.postMessage({ ready });
+    }
+  })().catch(() => {}));
+});
+
+async function loadAsset(key, navigation) {
+  const cache = await caches.open(cacheName);
+  if (navigation) {
+    // Check the whole graph before handing its HTML to a new document.
+    const missing = await missingAssets(cache);
+    if (missing.length) await cache.addAll(missing.map(verifiedRequest));
+  }
+  const saved = await cache.match(key);
+  if (saved) return saved;
+  // An entry can also disappear after the navigation checks ran.
+  await cache.add(verifiedRequest(key));
+  const repaired = await cache.match(key);
+  if (!repaired) throw new Error('Shell cache unavailable after repair');
+  return repaired;
+}
+
+function recoveryPage() {
+  const instruction = self.registration.waiting
+    ? 'Обновление загружено. Сохраните изменения в других вкладках VN Guide Library, закройте все окна приложения, включая это, и откройте его снова.'
+    : 'Подключитесь к сети и повторите. Если сервер уже содержит новую версию, приложение загрузит обновление. Затем закройте все окна VN Guide Library и откройте его снова.';
+  return new Response(`<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Восстановление VN Guide Library</title>
+<main>
+  <h1>Восстановление VN Guide Library</h1>
+  <p>Кеш приложения неполон. Библиотека и прогресс хранятся отдельно.</p>
+  <p>${instruction}</p>
+  <p><a href="./">Повторить подключение</a></p>
+</main>`, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
+let updateCheck;
+function checkForUpdate() {
+  if (!updateCheck && !self.registration.waiting) {
+    updateCheck = self.registration.update().catch(() => {}).finally(() => { updateCheck = undefined; });
+  }
+  return updateCheck;
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -65,6 +134,13 @@ self.addEventListener('fetch', event => {
     (url.origin + url.pathname === scope || url.origin + url.pathname === entry);
   const key = isEntry ? entry : url.href;
   if (!assets.has(key)) return;
-  // A controlled client must never fall back to assets from another release.
-  event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(key)) ?? Response.error()));
+  let repairFailed = false;
+  const response = loadAsset(key, isEntry).catch(() => {
+    repairFailed = true;
+    return isEntry ? recoveryPage() : Response.error();
+  });
+  event.respondWith(response);
+  event.waitUntil(response.then(() => {
+    if (repairFailed) return checkForUpdate();
+  }));
 });

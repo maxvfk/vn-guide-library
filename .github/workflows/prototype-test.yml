@@ -20,3 +20,4 @@ jobs:
       - run: python scripts/update_shell.py --check
       - run: python tests/test_data_only.py
       - run: python tests/test_m3_pwa.py
+      - run: python tests/test_m3_remediation.py

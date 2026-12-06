@@ -17,7 +17,13 @@ export function showViewer(root, store, opened, { leave, say }) {
   let departure;
   let unavailable = false;
   let failures = [];
+  let positionError = '';
   const pendingMarks = new Map();
+
+  function report(message = '', extraError = '') {
+    const errors = [...failures, positionError, extraError].filter(Boolean);
+    say(errors.length ? errors.join('\n') : message, errors.length > 0);
+  }
 
   const back = button('← Библиотека', () => { departure = returnToCatalog(); });
   async function returnToCatalog() {
@@ -27,11 +33,13 @@ export function showViewer(root, store, opened, { leave, say }) {
       await queue;
       position.flush();
       await queue;
-      await store.closeReader(id, owner);
-      await leave({ preserveStatus: failures.length > 0 });
+      await leave({
+        beforeShow: () => store.closeReader(id, owner),
+        preserveStatus: failures.length > 0 || Boolean(positionError),
+      });
       position.stop();
     } catch (error) {
-      say(error.message, true);
+      report('', error.message);
       closing = false;
       back.disabled = false;
       syncControls();
@@ -53,11 +61,15 @@ export function showViewer(root, store, opened, { leave, say }) {
   }, (snapshot, retry) => {
     queue = queue.then(async () => {
       try {
-        await store.savePosition(id, owner, snapshot);
+        const saved = await store.savePosition(id, owner, snapshot);
+        if (positionError) {
+          positionError = '';
+          report(saved ? 'Позиция чтения сохранена' : '');
+        }
       } catch (error) {
         retry();
-        failures.push('Не удалось сохранить позицию чтения: ' + error.message);
-        say(failures.join('\n'), true);
+        positionError = 'Не удалось сохранить позицию чтения: ' + error.message;
+        report();
       }
     });
   });
@@ -127,14 +139,14 @@ export function showViewer(root, store, opened, { leave, say }) {
     const scheduledGeneration = generation;
     if (pending === 0) failures = [];
     pending++;
-    say(failures.length ? failures.join('\n') : 'Сохранение…', failures.length > 0);
+    report('Сохранение…');
     queue = queue.then(async () => {
       if (scheduledGeneration !== generation) return;
       try {
         record = await action.save();
         action.finish?.();
         action.afterRender?.();
-        if (!failures.length) say(action.message);
+        report(action.message);
       } catch (error) {
         action.finish?.();
         const stale = error instanceof StaleRevisionError;
@@ -150,7 +162,7 @@ export function showViewer(root, store, opened, { leave, say }) {
           syncView();
           failures.push('Не удалось сохранить: ' + error.message + '\n' + recoveryError.message);
         }
-        say(failures.join('\n'), true);
+        report();
       }
     }).finally(() => { pending--; });
   }
@@ -206,7 +218,7 @@ export function showViewer(root, store, opened, { leave, say }) {
       position.flush();
       await queue;
       await departure;
-      return failures.length === 0;
+      return failures.length === 0 && !positionError;
     },
   };
 }
