@@ -129,6 +129,9 @@ def test_schema(page):
         cases.append(('step.type', html(data), 'step type'))
     for edition in (False, None, 'x' * 201):
         cases.append(('edition', html(dict(base, game=dict(base['game'], edition=edition))), 'game.edition'))
+    for identifier in ('invalid:id', '日本語', 'white space', 'x' * 161, '', None):
+        invalid_game = dict(base['game'], id=identifier)
+        cases.append(('invalid ID', html(dict(base, game=invalid_game)), 'game.id'))
     for key in ('calendar', 'cast', 'sources', 'collections', 'routes'):
         cases.append((key, html(dict(base, **{key: [base[key][0]] * 2})), 'Duplicate'))
     data = copy.deepcopy(base)
@@ -137,6 +140,14 @@ def test_schema(page):
         'steps': [{'type': 'checkpoint', 'id': 'cp1'}],
     })
     cases.append(('checkpoint', html(data), 'Duplicate'))
+    data = copy.deepcopy(base)
+    steps = data['routes'][1]['chapters'][0]['steps']
+    steps[0]['id'] = 'shared-choice'
+    data['routes'][1]['chapters'].append({
+        'id': 'c2', 'title': 'Another chapter',
+        'steps': [{'type': 'note', 'id': 'shared-choice'}],
+    })
+    cases.append(('duplicate explicit non-checkpoint ID', html(data), 'Duplicate step ID within route'))
     # Both fixtures are small on disk, but exhaust the same budget through different nesting.
     roles = [{'id': f'cast-{i}', 'roles': [{}] * 1000} for i in range(50)]
     cases.append(('roles budget', html(dict(base, cast=roles)), '10,000 item budget'))
@@ -184,7 +195,9 @@ def test_render_and_network(context, page, app_url, sink_url, sink_hits):
       <audio src="{sink_url}/audio" preload="auto"></audio><video poster="{sink_url}/poster"></video>
       <svg onload="window.injected=true"></svg>
     '''
-    allowed_paths = {'/index.html', '/styles.css', '/favicon.ico'} | {f'/{path.name}' for path in ROOT.glob('*.js')}
+    allowed_paths = {'/index.html', '/styles.css', '/manifest.webmanifest', '/icons/icon-192.png'} | {
+        f'/{path.name}' for path in ROOT.glob('*.js')
+    }
     requests = []
 
     def observe(request):
@@ -383,8 +396,9 @@ def test_persistence(context, page, url):
 
     # A different tab can advance the revision while this page is reading.
     open_guide(page)
-    other = app_page(context, url)
-    open_guide(other)
+    other = context.new_page()
+    other.goto(url)
+    expect(other.get_by_label('Раздел гайда')).to_have_value('route:r1')
     select_section(other, 'calendar')
     page.get_by_label('Раздел гайда').select_option('cast')
     status(page, 'Изменения из другой вкладки загружены', error=True)
@@ -432,8 +446,8 @@ def test_persistence(context, page, url):
 
 
 def test_cold_restart(context, url):
-    page = app_page(context, url)
-    open_guide(page)
+    page = context.new_page()
+    page.goto(url)
     expect(page.get_by_label('Раздел гайда')).to_have_value('route:r1')
     expect(page.get_by_role('button', name='Скрыть спойлеры')).to_be_visible()
     for label in ('Checkpoint one', 'Spoiler checkpoint', 'End one'):
@@ -515,7 +529,7 @@ def test_migration(context, url):
     status(page, 'Обновление хранилища заблокировано', error=True)
     seed.evaluate('window.legacyConnection.close()')
     page.wait_for_function('() => window.closedConnections === 1')
-    page.get_by_role('button', name='Повторить').click()
+    page.get_by_role('button', name='Повторить', exact=True).click()
     catalog(page)
 
     after = page.evaluate('''async () => {
@@ -533,7 +547,7 @@ def test_migration(context, url):
       return {version: db.version, guides: guides.result, payloads: payloads.result.map(
         ({rawBytes, ...value}) => ({...value, rawBytes: Array.from(new Uint8Array(rawBytes))}))};
     }''')
-    assert after['version'] == 2
+    assert after['version'] == 3
     for original in records:
         legacy_id = original['libraryId']
         payload = next(value for value in after['payloads'] if value['libraryId'] == legacy_id)
@@ -551,7 +565,7 @@ def test_migration(context, url):
     back(page)
     open_guide(page, 'Legacy alias')
     expect(page.get_by_label('Раздел гайда')).to_have_value('overview')
-    print('PASS P1-5/P3-1: blocked v1 migration, connection cleanup, preserved payloads/state/aliases, section fallback')
+    print('PASS P1-5/P3-1: blocked v1 → v2 → v3 migration, connection cleanup, preserved payloads/state/aliases, section fallback')
 
 
 def test_store(page):
@@ -601,7 +615,7 @@ def test_store(page):
         const reopened = (await store.list()).length === 2;
         store.close();
         const explicitClose = (await store.list()).length === 2;
-        const upgraded = indexedDB.open(DB_NAME, 3);
+        const upgraded = indexedDB.open(DB_NAME, 4);
         await new Promise((resolve, reject) => {
           upgraded.onblocked = () => reject(new Error('versionchange did not release open connections'));
           upgraded.onsuccess = resolve;
@@ -665,7 +679,7 @@ def main():
     handler = functools.partial(QuietHandler, directory=str(ROOT))
     with serve(handler) as app, serve(Sink) as sink, sync_playwright() as playwright, tempfile.TemporaryDirectory() as profile:
         url = app + '/index.html'
-        context = playwright.chromium.launch_persistent_context(profile, viewport=viewport, **launch)
+        context = playwright.chromium.launch_persistent_context(profile, viewport=viewport, service_workers='block', **launch)
         watch(context)
         try:
             page = app_page(context, url)
@@ -675,7 +689,7 @@ def main():
             test_persistence(context, page, url)
         finally:
             context.close()
-        context = playwright.chromium.launch_persistent_context(profile, viewport=viewport, **launch)
+        context = playwright.chromium.launch_persistent_context(profile, viewport=viewport, service_workers='block', **launch)
         watch(context)
         try:
             test_cold_restart(context, url)
@@ -684,11 +698,11 @@ def main():
 
         browser = playwright.chromium.launch(**launch)
         try:
-            migration_context = browser.new_context(viewport=viewport)
+            migration_context = browser.new_context(viewport=viewport, service_workers='block')
             watch(migration_context)
             test_migration(migration_context, app)
             migration_context.close()
-            store_context = browser.new_context(viewport=viewport)
+            store_context = browser.new_context(viewport=viewport, service_workers='block')
             watch(store_context)
             page = app_page(store_context, url)
             upload(page, fixture())

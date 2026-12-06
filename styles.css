@@ -257,3 +257,64 @@ summary {
     padding: 12px;
   }
 }
+
+.pwa-controls {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: .9rem;
+}
+
+.pwa-controls p,
+.pwa-controls details {
+  margin: 0;
+}
+
+.pwa-controls details {
+  border: 0;
+  padding: 0;
+}
+
+.pwa-controls button,
+.search-results button {
+  min-height: 44px;
+}
+
+.guide-search > input {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.search-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.search-results li {
+  margin: 6px 0;
+}
+
+.search-results button {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+#app [tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+@media (display-mode: standalone) {
+  header {
+    padding-top: max(16px, env(safe-area-inset-top));
+  }
+
+  main {
+    padding-bottom: max(72px, env(safe-area-inset-bottom));
+  }
+}

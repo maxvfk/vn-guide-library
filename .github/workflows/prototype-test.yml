@@ -1,4 +1,4 @@
-name: Prototype browser tests
+name: Browser tests
 on:
   pull_request:
   workflow_dispatch:
@@ -9,10 +9,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.57.0
       - run: python -m playwright install --with-deps chromium
+      - run: python scripts/update_shell.py --check
       - run: python tests/test_data_only.py
+      - run: python tests/test_m3_pwa.py

@@ -5,7 +5,7 @@
 | M0 | done | Runtime, требования, регистрация в GitHub |
 | M1 | done | Data-only, CI 47708235556, повторное ревью Neon; принят владельцем, PR #1 слит |
 | M2 | done | Локальная библиотека, IndexedDB v2, remediation; PR #1 слит |
-| M3 | in_progress | PWA, offline, scroll/session restore, поиск внутри гайда |
+| M3 | review | PWA, offline, восстановление чтения, поиск внутри гайда и persistent storage |
 | M4 | запланирован | Backup, legacy progress import, end-to-end тесты, публикация по согласованию, приёмка Android |
 
 ## M1 — критерии D-009
@@ -33,6 +33,18 @@
 - E — Storage UX: корректный запрос navigator.storage.persist() с понятным статусом granted/denied/unsupported; при отказе чтение работает, предупреждение о риске удаления данных. Не обещать абсолютную сохранность.
 - F — P3 из повторного ревью: устранить устаревшие счётчики overview после recovery и stale карточку при open после удаления; обновить GitHub Actions при совместимости. Проверить строгие ID на синтетических fixtures. Реальные файлы проверяются владельцем локально, никогда в Git/CI.
 - G — Regression: сохранить зелёными все M1/M2 тесты. Дополнительные реальные Chromium HTTP(S) тесты в subpath, SW install/activate, offline reload/cold start, восстановление после закрытия persistent context, resume vs каталог, обновление shell с сохранением IDB, изоляция cache соседнего приложения, сбой precache, прогресс/scroll/concurrency/migration, поиск и спойлеры, persistence API. Физический Android и Pages deployment остаются M4. Отчёт и CI на exact head; независимое ревью перед merge.
+
+### Проверки реализации M3
+
+| Критерий | Автоматическая проверка |
+|---|---|
+| A | Manifest и размеры PNG, Chromium installability, scope и CSP при загрузке из `/vn-guide-library/`. |
+| B | Настоящие SW install/activate, offline, повтор после сорванного precache, сохранение предыдущего shell, ожидание принятых записей перед обновлением и изоляция соседних кешей. |
+| C | Offline reload и offline cold restart, восстановление раздела, позиции и details, явный выход, миграции v1/v2, fallback, сохранение быстрых действий и защита от устаревшего токена вкладки. |
+| D | Поиск по синтетическим полям v1, переход и фокус конкретного результата, исключение скрытых результатов и сохранность прогресса. |
+| E | Штатный вызов browser storage API, сценарии granted/denied/unsupported и доступность чтения после отказа. |
+| F | Stale overview, удалённая карточка, строгие ID и CI с обновлёнными actions. |
+| G | `python scripts/update_shell.py --check`, шесть групп M1/M2 и четыре группы M3; CI проверяет SHA head PR. Физический Android и публикация относятся к M4. |
 
 Вне M3: backup, legacy progress import, HTML-only разделы, JSON editor, облачные провайдеры, реальная публикация. Системные диалоги допустимо оставить до Android acceptance M4.
 

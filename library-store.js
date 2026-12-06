@@ -1,11 +1,14 @@
 import { describeGuide, guideIdentity, marked, planUpdate, validSession } from './guide.js';
 
 export const DB_NAME = 'vn-guide-library-v1';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const GUIDES = 'guides';
 const PAYLOADS = 'guide_payloads';
 const BOTH_STORES = [GUIDES, PAYLOADS];
 const CANONICAL_IDENTITY = 'canonicalIdentity';
+const APP_META = 'app_meta';
+const ACTIVE = 'active';
+const positionKey = id => 'position:' + id;
 
 export class StaleRevisionError extends Error {
   constructor() {
@@ -13,9 +16,17 @@ export class StaleRevisionError extends Error {
   }
 }
 
+export class GuideNotFoundError extends Error {
+  constructor() {
+    super('Гайд не найден');
+  }
+}
+
 function migrate(request, oldVersion) {
   const db = request.result;
   const tx = request.transaction;
+  if (oldVersion < 3) db.createObjectStore(APP_META, { keyPath: 'key' });
+  if (oldVersion >= 2) return;
   const guides = oldVersion === 0
     ? db.createObjectStore(GUIDES, { keyPath: 'libraryId' })
     : tx.objectStore(GUIDES);
@@ -42,7 +53,7 @@ function migrate(request, oldVersion) {
 }
 
 function requireRecord(record) {
-  if (!record) throw new Error('Гайд не найден');
+  if (!record) throw new GuideNotFoundError();
   return record;
 }
 
@@ -167,19 +178,73 @@ export class LibraryStore {
     });
   }
 
-  open(libraryId, { touch = true } = {}) {
-    return this.#transaction(BOTH_STORES, touch ? 'readwrite' : 'readonly', (tx, read, result) => {
-      const guides = tx.objectStore(GUIDES);
-      read(guides.get(libraryId), value => {
-        const record = requireRecord(value);
-        read(tx.objectStore(PAYLOADS).get(libraryId), payload => {
-          if (!payload) throw new Error('Данные гайда отсутствуют в хранилище');
-          if (touch) {
-            record.lastOpened = Date.now();
-            guides.put(record);
-          }
-          result({ record, guide: payload.guide });
-        });
+  open(libraryId, { touch = true, reader = false } = {}) {
+    const names = reader ? [...BOTH_STORES, APP_META] : BOTH_STORES;
+    return this.#transaction(names, touch || reader ? 'readwrite' : 'readonly', (tx, read, result) => {
+      this.#openRecord(tx, read, result, libraryId, touch, reader);
+    });
+  }
+
+  resume() {
+    return this.#transaction([...BOTH_STORES, APP_META], 'readwrite', (tx, read, result) => {
+      const meta = tx.objectStore(APP_META);
+      read(meta.get(ACTIVE), active => {
+        if (!active) return;
+        if (typeof active.libraryId !== 'string' || !active.libraryId) {
+          meta.delete(ACTIVE);
+          return;
+        }
+        this.#openRecord(tx, read, result, active.libraryId, false, true, true);
+      });
+    });
+  }
+
+  #openRecord(tx, read, result, libraryId, touch, reader, allowMissing = false) {
+    const guides = tx.objectStore(GUIDES);
+    read(guides.get(libraryId), value => {
+      if (!value && allowMissing) {
+        tx.objectStore(APP_META).delete(ACTIVE);
+        return;
+      }
+      const record = requireRecord(value);
+      read(tx.objectStore(PAYLOADS).get(libraryId), payload => {
+        if (!payload) {
+          if (!allowMissing) throw new Error('Данные гайда отсутствуют в хранилище');
+          tx.objectStore(APP_META).delete(ACTIVE);
+          return;
+        }
+        if (touch) {
+          record.lastOpened = Date.now();
+          guides.put(record);
+        }
+        const opened = { record, guide: payload.guide };
+        if (!reader) {
+          result(opened);
+          return;
+        }
+        const owner = crypto.randomUUID();
+        const meta = tx.objectStore(APP_META);
+        meta.put({ key: ACTIVE, libraryId, owner });
+        read(meta.get(positionKey(libraryId)), position => result({ ...opened, owner, position }));
+      });
+    });
+  }
+
+  savePosition(libraryId, owner, position) {
+    return this.#withReader(libraryId, owner, meta => meta.put({ ...position, key: positionKey(libraryId) }));
+  }
+
+  closeReader(libraryId, owner) {
+    return this.#withReader(libraryId, owner, meta => meta.delete(ACTIVE));
+  }
+
+  #withReader(libraryId, owner, apply) {
+    return this.#transaction(APP_META, 'readwrite', (tx, read, result) => {
+      const meta = tx.objectStore(APP_META);
+      read(meta.get(ACTIVE), active => {
+        const ownsReader = active?.libraryId === libraryId && active.owner === owner;
+        if (ownsReader) apply(meta);
+        result(ownsReader);
       });
     });
   }
@@ -219,8 +284,13 @@ export class LibraryStore {
   }
 
   delete(libraryId, revision) {
-    return this.#change(libraryId, revision, BOTH_STORES, (_record, tx) => {
+    return this.#change(libraryId, revision, [...BOTH_STORES, APP_META], (_record, tx, read) => {
       tx.objectStore(PAYLOADS).delete(libraryId);
+      const meta = tx.objectStore(APP_META);
+      meta.delete(positionKey(libraryId));
+      read(meta.get(ACTIVE), active => {
+        if (active?.libraryId === libraryId) meta.delete(ACTIVE);
+      });
       return null;
     });
   }
@@ -238,7 +308,9 @@ export class LibraryStore {
   }
 
   saveSession(libraryId, revision, session) {
-    return this.#change(libraryId, revision, GUIDES, record => ({ ...record, session }));
+    return this.#change(libraryId, revision, GUIDES, record =>
+      session.section === record.session.section && session.show === record.session.show
+        ? record : { ...record, session });
   }
 
   #change(libraryId, revision, names, apply) {
@@ -246,7 +318,7 @@ export class LibraryStore {
       const guides = tx.objectStore(GUIDES);
       read(guides.get(libraryId), record => {
         checkRevision(record, revision);
-        const changed = apply(record, tx);
+        const changed = apply(record, tx, read);
         if (changed === null) {
           guides.delete(libraryId);
           result(null);
