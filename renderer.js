@@ -1,0 +1,185 @@
+import { append, button, card, el, paragraph } from './dom.js';
+import { marked } from './guide.js';
+
+function listText(values) {
+  return values.filter(Boolean).join(' · ');
+}
+
+function conceal(parent, spoiler, show, ...nodes) {
+  if (!spoiler || show) {
+    append(parent, ...nodes);
+    return;
+  }
+  const details = el('details');
+  append(details, el('summary', 'Показать спойлер'), ...nodes);
+  parent.append(details);
+}
+
+export function safeURL(raw) {
+  try {
+    const url = new URL(raw);
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+  } catch {
+    // Invalid and relative URLs have no outgoing control.
+  }
+  return null;
+}
+
+function sourceLink(source) {
+  const url = safeURL(source.url);
+  const row = el('div', undefined, 'row');
+  row.append(el('span', source.title || 'Источник'));
+  if (url) row.append(button('Открыть источник', () => {
+    if (confirm('Открыть внешний сайт?\n' + url)) window.open(url, '_blank', 'noopener,noreferrer');
+  }));
+  return row;
+}
+
+function routeLink(routes, id, navigate) {
+  const route = routes.get(id);
+  if (!route) return null;
+  return append(el('div', undefined, 'row'), el('span', route.name, 'muted'),
+    button('К маршруту', () => navigate('route:' + id)));
+}
+
+function renderOverview(root, guide, record, navigate) {
+  const game = guide.game;
+  const hero = card('', 'hero');
+  append(hero, el('h2', game.title), paragraph(game.originalTitle, 'muted'), paragraph(game.subtitle),
+    paragraph(listText([game.edition, game.isDemo ? 'Демо-версия' : '']), 'muted'),
+    paragraph(listText([...game.platforms, ...game.genres, game.rating, game.hours]), 'muted'),
+    paragraph(game.intro), paragraph(game.notice, 'muted'), paragraph(game.orderNote),
+    paragraph(listText([game.release, game.lastVerified]), 'muted'));
+  const endings = guide.routes.flatMap(route => route.endings);
+  const done = endings.filter(ending => marked(record, 'end:' + ending.id)).length;
+  const collected = guide.collections.filter(entry => marked(record, 'extra:' + entry.id)).length;
+  hero.append(el('p', `Концовки: ${done} / ${endings.length} · Коллекции: ${collected} / ${guide.collections.length}`));
+  root.append(hero);
+  for (const route of guide.routes) {
+    root.append(append(card(route.name), paragraph(route.tag, 'muted'), paragraph(route.unlock),
+      button('Открыть маршрут', () => navigate('route:' + route.id), 'primary')));
+  }
+}
+
+function renderStep(step, routeId, { check, navigate, references, collections, show }) {
+  const style = ['save', 'warning', 'clue'].includes(step.type) ? ' ' + step.type : '';
+  const node = el('div', undefined, 'card' + style);
+  const option = step.option ? 'Вариант ' + step.option : '';
+  if (step.type === 'choice') {
+    append(node, el('strong', step.prompt || 'Выбор'),
+      paragraph(listText([option, step.verification]), 'muted'));
+  }
+  const heading = step.type === 'checkpoint'
+    ? check('step:' + routeId + ':' + step.id, step.label || 'Контрольная точка')
+    : step.label ? el('strong', step.label) : null;
+  const collection = collections.get(step.collectionId);
+  const collectionLink = collection
+    ? button('К коллекции: ' + collection.name, () => navigate('collections', collection.id))
+    : paragraph(step.collectionId, 'muted');
+  conceal(node, step.spoiler, show, heading, paragraph(step.text),
+    paragraph(step.type === 'choice' ? '' : step.prompt),
+    paragraph(step.type === 'choice' ? '' : option, 'muted'),
+    paragraph(step.answer, 'choice'), paragraph(step.original, 'muted'), paragraph(step.effect),
+    paragraph(step.type === 'choice' ? '' : step.verification, 'muted'), collectionLink, references(step.sourceIds));
+  return node;
+}
+
+function renderRoute(root, route, context) {
+  const { check, references, show } = context;
+  append(root, el('h2', route.name), paragraph(route.originalName, 'muted'), paragraph(route.tag, 'muted'),
+    paragraph(route.unlock), paragraph(route.intro));
+  for (const chapter of route.chapters) {
+    const section = card(chapter.title);
+    append(section, paragraph(chapter.summary, 'muted'));
+    for (const step of chapter.steps) section.append(renderStep(step, route.id, context));
+    root.append(section);
+  }
+  root.append(el('h2', 'Концовки'));
+  for (const ending of route.endings) {
+    const section = card('');
+    append(section, check('end:' + ending.id, ending.name), paragraph(ending.kind, 'muted'));
+    conceal(section, ending.spoiler, show, paragraph(ending.requirements), paragraph(ending.summary),
+      references(ending.sourceIds));
+    root.append(section);
+  }
+  append(root, references(route.sourceIds));
+}
+
+function renderCollections(root, guide, { check, navigate, references, routes, show }) {
+  root.append(el('h2', 'Коллекции / 100%'));
+  for (const entry of guide.collections) {
+    const section = card('');
+    section.id = 'collection-' + entry.id;
+    section.tabIndex = -1;
+    append(section, paragraph(entry.kind, 'muted'), check('extra:' + entry.id, entry.name));
+    conceal(section, entry.spoiler, show, paragraph(entry.requirement), paragraph(entry.description),
+      routeLink(routes, entry.routeId, navigate), references(entry.sourceIds));
+    root.append(section);
+  }
+}
+
+function renderCalendar(root, guide, { navigate, routes, show }) {
+  root.append(el('h2', 'SAVE / LOAD'));
+  for (const entry of guide.calendar) {
+    const section = card(entry.when);
+    conceal(section, entry.spoiler, show, paragraph(entry.action), paragraph(entry.requirement));
+    append(section, routeLink(routes, entry.routeId, navigate));
+    root.append(section);
+  }
+}
+
+function renderCast(root, guide, { navigate, references, routes }) {
+  root.append(el('h2', 'Сэйю и роли'));
+  for (const entry of guide.cast) {
+    const section = card(entry.actor || 'Сэйю');
+    append(section, paragraph(entry.character), paragraph(listText([entry.native, entry.scope]), 'muted'));
+    for (const role of entry.roles) append(section, paragraph(listText([role.character, role.anime])));
+    append(section, paragraph(entry.notes), references(entry.sourceIds), routeLink(routes, entry.routeId, navigate));
+    root.append(section);
+  }
+}
+
+function renderSources(root, guide) {
+  if (guide.sources.length) root.append(el('h2', 'Источники'));
+  for (const entry of guide.sources) {
+    root.append(append(card(''), sourceLink(entry), paragraph(entry.use),
+      paragraph(listText([entry.language, entry.date, entry.status]), 'muted')));
+  }
+  if (guide.glossary.length) root.append(el('h2', 'Термины / Глоссарий'));
+  for (const entry of guide.glossary) root.append(append(card(entry.term), paragraph(entry.definition)));
+}
+
+export function renderGuide(root, guide, record, section, show, handlers) {
+  const inputs = new Map();
+  const sources = new Map(guide.sources.map(source => [source.id, source]));
+  const routes = new Map(guide.routes.map(route => [route.id, route]));
+  const context = {
+    navigate: handlers.navigate,
+    routes,
+    show,
+    collections: new Map(guide.collections.map(entry => [entry.id, entry])),
+    check(key, label) {
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = marked(record, key);
+      input.addEventListener('change', () => handlers.check(key, input.checked));
+      inputs.set(key, input);
+      return append(el('label', undefined, 'check'), input, el('span', label));
+    },
+    references(ids) {
+      const nodes = ids.map(id => sources.get(id)).filter(Boolean);
+      return nodes.length ? append(el('div'), ...nodes.map(sourceLink)) : null;
+    },
+  };
+  const page = document.createDocumentFragment();
+  const route = section.startsWith('route:') ? routes.get(section.slice(6)) : undefined;
+  if (route) {
+    renderRoute(page, route, context);
+  } else {
+    const render = { collections: renderCollections, calendar: renderCalendar, cast: renderCast, sources: renderSources };
+    if (Object.hasOwn(render, section)) render[section](page, guide, context);
+    else renderOverview(page, guide, record, handlers.navigate);
+  }
+  root.replaceChildren(page);
+  return inputs;
+}
