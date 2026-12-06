@@ -1,6 +1,6 @@
 # Инструкции для агентов VN Guide Library
 
-Project ID (предложен, до согласования с владельцем): VN-GUIDE-LIBRARY
+Project ID: VN-GUIDE-LIBRARY
 Infrastructure: custom, GitHub-only control repository; пользовательские данные на устройствах.
 Canonical repository: maxvfk/vn-guide-library, main.
 
