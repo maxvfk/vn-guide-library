@@ -1,42 +1,78 @@
 import { append, button, el, option } from './dom.js';
 import { marked, sections, validSession } from './guide.js';
+import { createGuideSearch } from './guide-search.js';
 import { StaleRevisionError } from './library-store.js';
-import { renderGuide } from './renderer.js';
+import { trackPosition } from './reading-position.js';
+import { renderGuide, updateOverviewProgress } from './renderer.js';
 
 export function showViewer(root, store, opened, { leave, say }) {
   // This queue and all of its callbacks belong to one opening of one guide.
   let { record, guide } = opened;
   const id = record.libraryId;
+  const { owner } = opened;
   let queue = Promise.resolve();
   let generation = 0;
   let pending = 0;
   let closing = false;
+  let departure;
   let unavailable = false;
   let failures = [];
+  let positionError = '';
   const pendingMarks = new Map();
 
-  const back = button('← Библиотека', async () => {
+  function report(message = '', extraError = '') {
+    const errors = [...failures, positionError, extraError].filter(Boolean);
+    say(errors.length ? errors.join('\n') : message, errors.length > 0);
+  }
+
+  const back = button('← Библиотека', () => { departure = returnToCatalog(); });
+  async function returnToCatalog() {
     closing = true;
     back.disabled = true;
     try {
       await queue;
-      await leave({ preserveStatus: failures.length > 0 });
+      position.flush();
+      await queue;
+      await leave({
+        beforeShow: () => store.closeReader(id, owner),
+        preserveStatus: failures.length > 0 || Boolean(positionError),
+      });
+      position.stop();
     } catch (error) {
-      say(error.message, true);
+      report('', error.message);
       closing = false;
       back.disabled = false;
       syncControls();
     }
-  });
+  }
   const title = el('h1', record.title);
   const select = el('select');
   select.setAttribute('aria-label', 'Раздел гайда');
   select.addEventListener('change', () => navigate(select.value));
   const spoiler = button('', () => saveSession(session => ({ ...session, show: !session.show })));
+  const search = createGuideSearch(navigate);
   const controls = append(el('div', undefined, 'section-controls'), select,
     append(el('div', undefined, 'toolbar'), spoiler));
   const content = el('div');
-  root.replaceChildren(back, title, controls, content);
+  root.replaceChildren(back, title, search.panel, controls, content);
+  const position = trackPosition(content, () => {
+    const { section, show } = validSession(record.session, guide);
+    return { hash: record.hash, section, show };
+  }, (snapshot, retry) => {
+    queue = queue.then(async () => {
+      try {
+        const saved = await store.savePosition(id, owner, snapshot);
+        if (positionError) {
+          positionError = '';
+          report(saved ? 'Позиция чтения сохранена' : '');
+        }
+      } catch (error) {
+        retry();
+        positionError = 'Не удалось сохранить позицию чтения: ' + error.message;
+        report();
+      }
+    });
+  });
 
   let inputs;
   let renderedSession;
@@ -52,6 +88,7 @@ export function showViewer(root, store, opened, { leave, say }) {
     const label = session.show ? 'Скрыть спойлеры' : 'Показать спойлеры';
     if (spoiler.textContent !== label) spoiler.textContent = label;
     if (title.textContent !== record.title) title.textContent = record.title;
+    search.panel.inert = unavailable;
   }
 
   function syncMark(key) {
@@ -64,11 +101,15 @@ export function showViewer(root, store, opened, { leave, say }) {
   function syncView({ rebuild = false } = {}) {
     syncControls();
     const session = validSession(record.session, guide);
+    const sectionChanged = renderedSession && renderedSession.section !== session.section;
+    search.update(guide, session.show);
     if (rebuild || renderedSession?.section !== session.section || renderedSession.show !== session.show) {
       renderedSession = session;
       inputs = renderGuide(content, guide, record, session.section, session.show, { navigate, check });
     }
+    if (sectionChanged || rebuild) window.scrollTo(0, 0);
     for (const key of inputs.keys()) syncMark(key);
+    updateOverviewProgress(content, guide, record);
   }
 
   async function recover(error) {
@@ -98,14 +139,14 @@ export function showViewer(root, store, opened, { leave, say }) {
     const scheduledGeneration = generation;
     if (pending === 0) failures = [];
     pending++;
-    say(failures.length ? failures.join('\n') : 'Сохранение…', failures.length > 0);
+    report('Сохранение…');
     queue = queue.then(async () => {
       if (scheduledGeneration !== generation) return;
       try {
         record = await action.save();
         action.finish?.();
         action.afterRender?.();
-        if (!failures.length) say(action.message);
+        report(action.message);
       } catch (error) {
         action.finish?.();
         const stale = error instanceof StaleRevisionError;
@@ -121,7 +162,7 @@ export function showViewer(root, store, opened, { leave, say }) {
           syncView();
           failures.push('Не удалось сохранить: ' + error.message + '\n' + recoveryError.message);
         }
-        say(failures.join('\n'), true);
+        report();
       }
     }).finally(() => { pending--; });
   }
@@ -153,10 +194,12 @@ export function showViewer(root, store, opened, { leave, say }) {
       save: () => store.saveSession(id, record.revision, change(validSession(record.session, guide))),
       afterRender: () => {
         syncView();
-        if (!target) return;
-        const collection = document.getElementById('collection-' + target);
-        collection?.focus({ preventScroll: true });
-        collection?.scrollIntoView({ block: 'center' });
+        const destination = target && document.getElementById(target);
+        if (destination && content.contains(destination)) {
+          destination.focus({ preventScroll: true });
+          destination.scrollIntoView({ block: 'center' });
+        }
+        position.schedule();
       },
       message: 'Раздел сохранён',
     });
@@ -168,4 +211,14 @@ export function showViewer(root, store, opened, { leave, say }) {
 
   setSections();
   syncView();
+  position.restore(opened.position);
+  return {
+    async flush() {
+      await queue;
+      position.flush();
+      await queue;
+      await departure;
+      return failures.length === 0 && !positionError;
+    },
+  };
 }

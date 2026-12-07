@@ -1,5 +1,6 @@
 import { append, button, card, el, option, paragraph } from './dom.js';
 import { marked, planUpdate } from './guide.js';
+import { GuideNotFoundError } from './library-store.js';
 import { string } from './schema.js';
 
 async function importFiles(files, store, provider) {
@@ -34,7 +35,7 @@ async function importFiles(files, store, provider) {
   return { messages, failed };
 }
 
-export async function showCatalog(root, store, provider, { open, say }) {
+export async function showCatalog(root, store, provider, { open, say, beforeShow }) {
   let records = await store.list();
   const panel = el('fieldset', undefined, 'catalog');
   const file = el('input');
@@ -50,17 +51,20 @@ export async function showCatalog(root, store, provider, { open, say }) {
   sort.setAttribute('aria-label', 'Сортировка');
   sort.append(option('recent', 'Недавно открытые'), option('title', 'По названию'));
   const list = el('div');
+  let operation;
 
-  async function run(action) {
+  function run(action) {
     if (panel.disabled) return;
     panel.disabled = true;
-    try {
-      await action();
-    } catch (error) {
-      say(error.message, true);
-    } finally {
-      panel.disabled = false;
-    }
+    operation = (async () => {
+      try {
+        await action();
+      } catch (error) {
+        say(error.message, true);
+      } finally {
+        panel.disabled = false;
+      }
+    })();
   }
 
   async function refresh() {
@@ -94,7 +98,14 @@ export async function showCatalog(root, store, provider, { open, say }) {
       append(section, paragraph(record.edition, 'muted'),
         paragraph(`Отметок: ${count} / ${record.progressKeys.length}`));
       const row = append(el('div', undefined, 'toolbar'),
-        button('Открыть', () => run(() => open(record.libraryId)), 'primary'),
+        button('Открыть', () => run(async () => {
+          try {
+            await open(record.libraryId);
+          } catch (error) {
+            if (error instanceof GuideNotFoundError) await refresh();
+            throw error;
+          }
+        }), 'primary'),
         button('Переименовать', () => run(async () => {
           const name = prompt('Название в библиотеке', record.title);
           if (name === null) return;
@@ -124,7 +135,10 @@ export async function showCatalog(root, store, provider, { open, say }) {
   sort.addEventListener('change', draw);
   draw();
   append(panel, file, append(el('div', undefined, 'row'), search, sort), list);
-  root.replaceChildren(el('h1', 'Библиотека'),
+  const contents = append(document.createDocumentFragment(), el('h1', 'Библиотека'),
     paragraph('Импортируйте HTML со встроенным initial-guide JSON v1. Разделы, доступные только в исходном HTML, не переносятся.', 'muted'),
     panel);
+  if (beforeShow) await beforeShow();
+  root.replaceChildren(contents);
+  return { async flush() { await operation; return true; } };
 }

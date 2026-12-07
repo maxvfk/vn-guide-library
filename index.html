@@ -1,17 +1,29 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer">
-<title>VN Guide Library — prototype</title>
-<link rel="stylesheet" href="styles.css">
-<script type="module" src="app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#10182b">
+  <title>VN Guide Library</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
 </head>
 <body>
-<header><div class="brand">✧ <strong>VN Guide Library</strong></div><small>Локальная библиотека · прототип</small></header>
-<main id="app"><p>Открытие локального хранилища…</p></main>
-<noscript>Для работы библиотеки необходим JavaScript.</noscript>
+  <header>
+    <div class="brand">✧ <strong>VN Guide Library</strong></div>
+    <div id="pwa" class="pwa-controls"></div>
+  </header>
+  <main id="app">
+    <p>Открытие локального хранилища…</p>
+    <details>
+      <summary>Приложение не открылось?</summary>
+      <p><a href="./">Повторить подключение</a></p>
+    </details>
+  </main>
+  <noscript>Для работы библиотеки необходим JavaScript.</noscript>
 </body>
 </html>

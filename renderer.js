@@ -1,5 +1,6 @@
 import { append, button, card, el, paragraph } from './dom.js';
 import { marked } from './guide.js';
+import { attachTarget, targetId } from './guide-targets.js';
 
 function listText(values) {
   return values.filter(Boolean).join(' · ');
@@ -11,6 +12,7 @@ function conceal(parent, spoiler, show, ...nodes) {
     return;
   }
   const details = el('details');
+  details.dataset.readerDetail = parent.id;
   append(details, el('summary', 'Показать спойлер'), ...nodes);
   parent.append(details);
 }
@@ -42,28 +44,37 @@ function routeLink(routes, id, navigate) {
     button('К маршруту', () => navigate('route:' + id)));
 }
 
+export function updateOverviewProgress(root, guide, record) {
+  const summary = root.querySelector('[data-overview-progress]');
+  if (!summary) return;
+  const endings = guide.routes.flatMap(route => route.endings);
+  const done = endings.filter(ending => marked(record, 'end:' + ending.id)).length;
+  const collected = guide.collections.filter(entry => marked(record, 'extra:' + entry.id)).length;
+  summary.textContent = `Концовки: ${done} / ${endings.length} · Коллекции: ${collected} / ${guide.collections.length}`;
+}
+
 function renderOverview(root, guide, record, navigate) {
   const game = guide.game;
-  const hero = card('', 'hero');
+  const hero = attachTarget(card('', 'hero'), targetId.overview);
   append(hero, el('h2', game.title), paragraph(game.originalTitle, 'muted'), paragraph(game.subtitle),
     paragraph(listText([game.edition, game.isDemo ? 'Демо-версия' : '']), 'muted'),
     paragraph(listText([...game.platforms, ...game.genres, game.rating, game.hours]), 'muted'),
     paragraph(game.intro), paragraph(game.notice, 'muted'), paragraph(game.orderNote),
     paragraph(listText([game.release, game.lastVerified]), 'muted'));
-  const endings = guide.routes.flatMap(route => route.endings);
-  const done = endings.filter(ending => marked(record, 'end:' + ending.id)).length;
-  const collected = guide.collections.filter(entry => marked(record, 'extra:' + entry.id)).length;
-  hero.append(el('p', `Концовки: ${done} / ${endings.length} · Коллекции: ${collected} / ${guide.collections.length}`));
+  const summary = el('p');
+  summary.dataset.overviewProgress = '';
+  hero.append(summary);
   root.append(hero);
+  updateOverviewProgress(root, guide, record);
   for (const route of guide.routes) {
     root.append(append(card(route.name), paragraph(route.tag, 'muted'), paragraph(route.unlock),
       button('Открыть маршрут', () => navigate('route:' + route.id), 'primary')));
   }
 }
 
-function renderStep(step, routeId, { check, navigate, references, collections, show }) {
+function renderStep(step, routeId, id, { check, navigate, references, collections, show }) {
   const style = ['save', 'warning', 'clue'].includes(step.type) ? ' ' + step.type : '';
-  const node = el('div', undefined, 'card' + style);
+  const node = attachTarget(el('div', undefined, 'card' + style), id);
   const option = step.option ? 'Вариант ' + step.option : '';
   if (step.type === 'choice') {
     append(node, el('strong', step.prompt || 'Выбор'),
@@ -74,7 +85,7 @@ function renderStep(step, routeId, { check, navigate, references, collections, s
     : step.label ? el('strong', step.label) : null;
   const collection = collections.get(step.collectionId);
   const collectionLink = collection
-    ? button('К коллекции: ' + collection.name, () => navigate('collections', collection.id))
+    ? button('К коллекции: ' + collection.name, () => navigate('collections', targetId.collection(collection.id)))
     : paragraph(step.collectionId, 'muted');
   conceal(node, step.spoiler, show, heading, paragraph(step.text),
     paragraph(step.type === 'choice' ? '' : step.prompt),
@@ -86,17 +97,20 @@ function renderStep(step, routeId, { check, navigate, references, collections, s
 
 function renderRoute(root, route, context) {
   const { check, references, show } = context;
-  append(root, el('h2', route.name), paragraph(route.originalName, 'muted'), paragraph(route.tag, 'muted'),
+  append(root, attachTarget(el('h2', route.name), targetId.route(route.id)),
+    paragraph(route.originalName, 'muted'), paragraph(route.tag, 'muted'),
     paragraph(route.unlock), paragraph(route.intro));
   for (const chapter of route.chapters) {
-    const section = card(chapter.title);
+    const section = attachTarget(card(chapter.title), targetId.chapter(route.id, chapter.id));
     append(section, paragraph(chapter.summary, 'muted'));
-    for (const step of chapter.steps) section.append(renderStep(step, route.id, context));
+    for (const [index, step] of chapter.steps.entries()) {
+      section.append(renderStep(step, route.id, targetId.step(route.id, chapter.id, index), context));
+    }
     root.append(section);
   }
   root.append(el('h2', 'Концовки'));
   for (const ending of route.endings) {
-    const section = card('');
+    const section = attachTarget(card(''), targetId.ending(ending.id));
     append(section, check('end:' + ending.id, ending.name), paragraph(ending.kind, 'muted'));
     conceal(section, ending.spoiler, show, paragraph(ending.requirements), paragraph(ending.summary),
       references(ending.sourceIds));
@@ -108,9 +122,7 @@ function renderRoute(root, route, context) {
 function renderCollections(root, guide, { check, navigate, references, routes, show }) {
   root.append(el('h2', 'Коллекции / 100%'));
   for (const entry of guide.collections) {
-    const section = card('');
-    section.id = 'collection-' + entry.id;
-    section.tabIndex = -1;
+    const section = attachTarget(card(''), targetId.collection(entry.id));
     append(section, paragraph(entry.kind, 'muted'), check('extra:' + entry.id, entry.name));
     conceal(section, entry.spoiler, show, paragraph(entry.requirement), paragraph(entry.description),
       routeLink(routes, entry.routeId, navigate), references(entry.sourceIds));
@@ -121,7 +133,7 @@ function renderCollections(root, guide, { check, navigate, references, routes, s
 function renderCalendar(root, guide, { navigate, routes, show }) {
   root.append(el('h2', 'SAVE / LOAD'));
   for (const entry of guide.calendar) {
-    const section = card(entry.when);
+    const section = attachTarget(card(entry.when), targetId.calendar(entry.id));
     conceal(section, entry.spoiler, show, paragraph(entry.action), paragraph(entry.requirement));
     append(section, routeLink(routes, entry.routeId, navigate));
     root.append(section);
@@ -131,7 +143,7 @@ function renderCalendar(root, guide, { navigate, routes, show }) {
 function renderCast(root, guide, { navigate, references, routes }) {
   root.append(el('h2', 'Сэйю и роли'));
   for (const entry of guide.cast) {
-    const section = card(entry.actor || 'Сэйю');
+    const section = attachTarget(card(entry.actor || 'Сэйю'), targetId.cast(entry.id));
     append(section, paragraph(entry.character), paragraph(listText([entry.native, entry.scope]), 'muted'));
     for (const role of entry.roles) append(section, paragraph(listText([role.character, role.anime])));
     append(section, paragraph(entry.notes), references(entry.sourceIds), routeLink(routes, entry.routeId, navigate));
@@ -142,11 +154,13 @@ function renderCast(root, guide, { navigate, references, routes }) {
 function renderSources(root, guide) {
   if (guide.sources.length) root.append(el('h2', 'Источники'));
   for (const entry of guide.sources) {
-    root.append(append(card(''), sourceLink(entry), paragraph(entry.use),
+    root.append(append(attachTarget(card(''), targetId.source(entry.id)), sourceLink(entry), paragraph(entry.use),
       paragraph(listText([entry.language, entry.date, entry.status]), 'muted')));
   }
   if (guide.glossary.length) root.append(el('h2', 'Термины / Глоссарий'));
-  for (const entry of guide.glossary) root.append(append(card(entry.term), paragraph(entry.definition)));
+  for (const [index, entry] of guide.glossary.entries()) {
+    root.append(append(attachTarget(card(entry.term), targetId.term(index)), paragraph(entry.definition)));
+  }
 }
 
 export function renderGuide(root, guide, record, section, show, handlers) {
