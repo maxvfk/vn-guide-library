@@ -318,3 +318,44 @@ summary {
     padding-bottom: max(72px, env(safe-area-inset-bottom));
   }
 }
+
+.data-dialog {
+  box-sizing: border-box;
+  width: min(100% - 24px, 560px);
+  max-height: 85dvh;
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 18px;
+  color: inherit;
+  background: var(--panel);
+}
+
+.data-dialog::backdrop {
+  background: #000a;
+}
+
+.data-dialog fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.data-dialog h2,
+.data-dialog h3,
+.data-dialog p {
+  margin: 4px 0;
+}
+
+.data-dialog select,
+.data-dialog input[type="file"] {
+  width: 100%;
+}
+
+.backup-download {
+  display: inline-block;
+  padding: 8px 0;
+}
