@@ -5,7 +5,7 @@ import { StaleRevisionError } from './library-store.js';
 import { trackPosition } from './reading-position.js';
 import { renderGuide, updateOverviewProgress } from './renderer.js';
 
-export function showViewer(root, store, opened, { leave, say }) {
+export function showViewer(root, store, opened, { leave, say, openData }) {
   // This queue and all of its callbacks belong to one opening of one guide.
   let { record, guide } = opened;
   const id = record.libraryId;
@@ -52,7 +52,7 @@ export function showViewer(root, store, opened, { leave, say }) {
   const spoiler = button('', () => saveSession(session => ({ ...session, show: !session.show })));
   const search = createGuideSearch(navigate);
   const controls = append(el('div', undefined, 'section-controls'), select,
-    append(el('div', undefined, 'toolbar'), spoiler));
+    append(el('div', undefined, 'toolbar'), spoiler, button('Данные библиотеки', openData)));
   const content = el('div');
   root.replaceChildren(back, title, search.panel, controls, content);
   const position = trackPosition(content, () => {
@@ -122,6 +122,10 @@ export function showViewer(root, store, opened, { leave, say }) {
     if (!saved) {
       unavailable = true;
       throw new Error('Гайд удалён в другой вкладке. Вернитесь в библиотеку.');
+    }
+    if (saved.generation !== record.generation) {
+      unavailable = true;
+      throw new Error('Библиотека восстановлена в другой вкладке. Откройте гайд из свежего каталога.');
     }
     const rebuild = saved.hash !== record.hash;
     if (rebuild) {
@@ -213,6 +217,8 @@ export function showViewer(root, store, opened, { leave, say }) {
   syncView();
   position.restore(opened.position);
   return {
+    dispose: position.stop,
+    refresh: () => recover(),
     async flush() {
       await queue;
       position.flush();

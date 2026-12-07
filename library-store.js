@@ -8,6 +8,8 @@ const BOTH_STORES = [GUIDES, PAYLOADS];
 const CANONICAL_IDENTITY = 'canonicalIdentity';
 const APP_META = 'app_meta';
 const ACTIVE = 'active';
+const EPOCH = 'library-epoch';
+const ALL_STORES = [...BOTH_STORES, APP_META];
 const positionKey = id => 'position:' + id;
 
 export class StaleRevisionError extends Error {
@@ -20,6 +22,17 @@ export class GuideNotFoundError extends Error {
   constructor() {
     super('Гайд не найден');
   }
+}
+
+export class LibraryChangedError extends Error {
+  constructor() {
+    super('Библиотека изменилась в другой вкладке. Откройте свежий список или повторите предпросмотр.');
+  }
+}
+
+function snapshotGuard(guides, meta) {
+  // Every app write to a payload accompanies a change to its metadata or the restore epoch.
+  return JSON.stringify([guides, meta]);
 }
 
 function migrate(request, oldVersion) {
@@ -161,32 +174,93 @@ export class LibraryStore {
     });
   }
 
+  catalog() {
+    return this.#transaction([GUIDES, APP_META], 'readonly', (tx, read, result) => {
+      read(tx.objectStore(GUIDES).getAll(), records => {
+        read(tx.objectStore(APP_META).get(EPOCH), epoch => result({ records, epoch: epoch?.value ?? null }));
+      });
+    });
+  }
+
+  backupSnapshot(maxGuides, maxRawBytes) {
+    return this.#transaction(ALL_STORES, 'readonly', (tx, read, result) => {
+      read(tx.objectStore(GUIDES).getAll(undefined, maxGuides + 1), guides => {
+        if (guides.length > maxGuides) throw new Error('В библиотеке больше ' + maxGuides + ' гайдов');
+        read(tx.objectStore(APP_META).getAll(), meta => {
+          const payloads = new Map();
+          let bytes = 0;
+          read(tx.objectStore(PAYLOADS).openCursor(), cursor => {
+            if (!cursor) {
+              result({ guides, payloads, meta, guard: snapshotGuard(guides, meta) });
+              return;
+            }
+            const { rawBytes } = cursor.value;
+            if (!(rawBytes instanceof ArrayBuffer)) throw new Error('Оригинал гайда отсутствует');
+            bytes += rawBytes.byteLength;
+            if (bytes > maxRawBytes || payloads.size >= maxGuides) {
+              throw new Error('Библиотека превышает лимит размера резервной копии');
+            }
+            payloads.set(cursor.primaryKey, rawBytes);
+            cursor.continue();
+          });
+        });
+      });
+    });
+  }
+
+  restoreLibrary(archive, expectedGuard) {
+    return this.#transaction(ALL_STORES, 'readwrite', (tx, read) => {
+      const guides = tx.objectStore(GUIDES);
+      const payloads = tx.objectStore(PAYLOADS);
+      const meta = tx.objectStore(APP_META);
+      read(guides.getAll(), current => {
+        read(meta.getAll(), state => {
+          if (snapshotGuard(current, state) !== expectedGuard) throw new LibraryChangedError();
+          const generation = crypto.randomUUID();
+          guides.clear();
+          payloads.clear();
+          meta.clear();
+          meta.add({ key: EPOCH, value: generation });
+          for (const { record, payload, position } of archive.entries) {
+            guides.add({ ...record, generation, revision: crypto.randomUUID() });
+            payloads.add(payload);
+            if (position) meta.add({ ...position, key: positionKey(record.libraryId) });
+          }
+          if (archive.activeLibraryId) meta.add({ key: ACTIVE, libraryId: archive.activeLibraryId });
+        });
+      });
+    });
+  }
+
   metadata(libraryId) {
     return this.#transaction(GUIDES, 'readonly', (tx, read, result) => {
       read(tx.objectStore(GUIDES).get(libraryId), result);
     });
   }
 
-  find(identity) {
-    return this.#transaction(GUIDES, 'readonly', (tx, read, result) => {
-      read(tx.objectStore(GUIDES).index(CANONICAL_IDENTITY).getAll(identity, 2), matches => {
-        if (matches.length > 1) {
-          throw new Error('Несколько старых записей совпадают после нормализации издания. Автоматическое обновление отклонено.');
-        }
-        result(matches[0]);
+  find(identity, expectedEpoch) {
+    const names = expectedEpoch === undefined ? GUIDES : [GUIDES, APP_META];
+    return this.#transaction(names, 'readonly', (tx, read, result) => {
+      this.#withEpoch(tx, read, expectedEpoch, () => {
+        read(tx.objectStore(GUIDES).index(CANONICAL_IDENTITY).getAll(identity, 2), matches => {
+          if (matches.length > 1) {
+            throw new Error('Несколько старых записей совпадают после нормализации издания. Автоматическое обновление отклонено.');
+          }
+          result(matches[0]);
+        });
       });
     });
   }
 
-  open(libraryId, { touch = true, reader = false } = {}) {
-    const names = reader ? [...BOTH_STORES, APP_META] : BOTH_STORES;
+  open(libraryId, { touch = true, reader = false, expectedEpoch } = {}) {
+    const names = reader || expectedEpoch !== undefined ? ALL_STORES : BOTH_STORES;
     return this.#transaction(names, touch || reader ? 'readwrite' : 'readonly', (tx, read, result) => {
-      this.#openRecord(tx, read, result, libraryId, touch, reader);
+      this.#withEpoch(tx, read, expectedEpoch, () => this.#openRecord(tx, read, result, libraryId, touch, reader));
     });
   }
 
   resume() {
-    return this.#transaction([...BOTH_STORES, APP_META], 'readwrite', (tx, read, result) => {
+    return this.#transaction(ALL_STORES, 'readwrite', (tx, read, result) => {
       const meta = tx.objectStore(APP_META);
       read(meta.get(ACTIVE), active => {
         if (!active) return;
@@ -242,14 +316,25 @@ export class LibraryStore {
     return this.#transaction(APP_META, 'readwrite', (tx, read, result) => {
       const meta = tx.objectStore(APP_META);
       read(meta.get(ACTIVE), active => {
-        const ownsReader = active?.libraryId === libraryId && active.owner === owner;
+        const ownsReader = typeof owner === 'string' && active?.libraryId === libraryId && active.owner === owner;
         if (ownsReader) apply(meta);
         result(ownsReader);
       });
     });
   }
 
-  add(incoming) {
+  #withEpoch(tx, read, expected, apply) {
+    if (expected === undefined) {
+      apply();
+      return;
+    }
+    read(tx.objectStore(APP_META).get(EPOCH), epoch => {
+      if ((epoch?.value ?? null) !== expected) throw new LibraryChangedError();
+      apply();
+    });
+  }
+
+  add(incoming, expectedEpoch) {
     const { guide, rawBytes, identity, hash, description, sourceRef } = incoming;
     const libraryId = crypto.randomUUID();
     const record = {
@@ -261,13 +346,16 @@ export class LibraryStore {
       progress: {},
       session: { section: 'overview', show: false },
     };
-    return this.#transaction(BOTH_STORES, 'readwrite', (tx, read, result) => {
+    const names = expectedEpoch === undefined ? BOTH_STORES : ALL_STORES;
+    return this.#transaction(names, 'readwrite', (tx, read, result) => {
       const guides = tx.objectStore(GUIDES);
-      read(guides.index(CANONICAL_IDENTITY).getKey(identity), existing => {
-        if (existing !== undefined) throw new StaleRevisionError();
-        guides.add(record);
-        tx.objectStore(PAYLOADS).add({ libraryId, guide, rawBytes });
-        result(record);
+      this.#withEpoch(tx, read, expectedEpoch, () => {
+        read(guides.index(CANONICAL_IDENTITY).getKey(identity), existing => {
+          if (existing !== undefined) throw new StaleRevisionError();
+          guides.add(record);
+          tx.objectStore(PAYLOADS).add({ libraryId, guide, rawBytes });
+          result(record);
+        });
       });
     });
   }
@@ -313,6 +401,21 @@ export class LibraryStore {
         ? record : { ...record, session });
   }
 
+  mergeProgress(libraryId, revision, keys) {
+    return this.#change(libraryId, revision, GUIDES, record => {
+      const allowed = new Set(record.progressKeys);
+      const progress = { ...record.progress };
+      let changed = false;
+      for (const key of keys) {
+        if (!allowed.has(key)) throw new Error('Неизвестный ключ прогресса');
+        if (progress[key] === true) continue;
+        progress[key] = true;
+        changed = true;
+      }
+      return changed ? { ...record, progress } : record;
+    });
+  }
+
   #change(libraryId, revision, names, apply) {
     return this.#transaction(names, 'readwrite', (tx, read, result) => {
       const guides = tx.objectStore(GUIDES);
@@ -325,7 +428,8 @@ export class LibraryStore {
         } else if (changed === record) {
           result(record);
         } else {
-          const next = { ...changed, revision: record.revision + 1 };
+          const revision = typeof record.revision === 'number' ? record.revision + 1 : crypto.randomUUID();
+          const next = { ...changed, revision };
           guides.put(next);
           result(next);
         }

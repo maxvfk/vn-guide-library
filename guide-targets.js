@@ -17,3 +17,22 @@ export function attachTarget(node, id) {
   node.tabIndex = -1;
   return node;
 }
+
+export function spoilerTargets(guide, section) {
+  const result = [];
+  if (section === 'collections') {
+    for (const entry of guide.collections) if (entry.spoiler) result.push(targetId.collection(entry.id));
+  } else if (section === 'calendar') {
+    for (const entry of guide.calendar) if (entry.spoiler) result.push(targetId.calendar(entry.id));
+  } else if (section.startsWith('route:')) {
+    const route = guide.routes.find(entry => 'route:' + entry.id === section);
+    if (!route) return result;
+    for (const chapter of route.chapters) {
+      for (const [index, step] of chapter.steps.entries()) {
+        if (step.spoiler) result.push(targetId.step(route.id, chapter.id, index));
+      }
+    }
+    for (const ending of route.endings) if (ending.spoiler) result.push(targetId.ending(ending.id));
+  }
+  return result;
+}

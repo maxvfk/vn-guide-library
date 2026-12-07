@@ -1,17 +1,17 @@
 import { append, button, card, el, option, paragraph } from './dom.js';
 import { marked, planUpdate } from './guide.js';
-import { GuideNotFoundError } from './library-store.js';
+import { GuideNotFoundError, LibraryChangedError } from './library-store.js';
 import { string } from './schema.js';
 
-async function importFiles(files, store, provider) {
+async function importFiles(files, store, provider, epoch) {
   const messages = [];
   let failed = false;
   for (const file of files) {
     try {
       const incoming = await provider.read(file);
-      const old = await store.find(incoming.identity);
+      const old = await store.find(incoming.identity, epoch);
       if (!old) {
-        await store.add(incoming);
+        await store.add(incoming, epoch);
         messages.push(incoming.description.gameTitle + ': добавлен');
         continue;
       }
@@ -36,7 +36,7 @@ async function importFiles(files, store, provider) {
 }
 
 export async function showCatalog(root, store, provider, { open, say, beforeShow }) {
-  let records = await store.list();
+  let { records, epoch } = await store.catalog();
   const panel = el('fieldset', undefined, 'catalog');
   const file = el('input');
   file.type = 'file';
@@ -68,7 +68,7 @@ export async function showCatalog(root, store, provider, { open, say, beforeShow
   }
 
   async function refresh() {
-    records = await store.list();
+    ({ records, epoch } = await store.catalog());
     draw();
   }
 
@@ -78,7 +78,7 @@ export async function showCatalog(root, store, provider, { open, say, beforeShow
     if (!files.length) return;
     void run(async () => {
       say('Импорт…');
-      const { messages, failed } = await importFiles(files, store, provider);
+      const { messages, failed } = await importFiles(files, store, provider, epoch);
       say(messages.join('\n'), failed);
       await refresh();
     });
@@ -100,9 +100,9 @@ export async function showCatalog(root, store, provider, { open, say, beforeShow
       const row = append(el('div', undefined, 'toolbar'),
         button('Открыть', () => run(async () => {
           try {
-            await open(record.libraryId);
+            await open(record.libraryId, epoch);
           } catch (error) {
-            if (error instanceof GuideNotFoundError) await refresh();
+            if (error instanceof GuideNotFoundError || error instanceof LibraryChangedError) await refresh();
             throw error;
           }
         }), 'primary'),

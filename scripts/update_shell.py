@@ -8,6 +8,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 START = '// BEGIN GENERATED SHELL\n'
 END = '// END GENERATED SHELL'
+SHELL_FILES = (
+    'index.html', 'styles.css', 'manifest.webmanifest',
+    'app.js', 'backup.js', 'catalog.js', 'data-controls.js', 'dom.js',
+    'guide-provider.js', 'guide-search.js', 'guide-targets.js', 'guide.js', 'json-file.js',
+    'legacy-progress.js', 'library-store.js', 'pwa.js', 'reading-position.js', 'renderer.js',
+    'schema.js', 'viewer.js',
+    'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
+)
 
 
 def worker_source(worker, assets):
@@ -25,10 +33,7 @@ def worker_source(worker, assets):
 
 
 def shell_assets(root):
-    paths = [root / name for name in ('index.html', 'styles.css', 'manifest.webmanifest')]
-    paths += [path for path in root.glob('*.js') if path.name != 'sw.js']
-    paths += list((root / 'icons').glob('*.png'))
-    return {path.relative_to(root).as_posix(): path.read_bytes() for path in paths}
+    return {path: (root / path).read_bytes() for path in SHELL_FILES}
 
 
 if __name__ == '__main__':
