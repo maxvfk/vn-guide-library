@@ -1,6 +1,6 @@
 // The generated manifest binds each app-shell response to this worker release.
 // BEGIN GENERATED SHELL
-const VERSION = 'adf812ea03851763fe73';
+const VERSION = 'da9fdb255dcdd9d25d41';
 const ASSETS = {
   "app.js": "sha256-oTdiH+L2IMsYGNc1OGmMhQkMuhyREG0vZzrgWzZK4hE=",
   "backup.js": "sha256-xiJnBvGFNBprm5Y7SZmFbvI7RxO+99jFyRW87op9wCc=",
@@ -21,9 +21,9 @@ const ASSETS = {
   "manifest.webmanifest": "sha256-pi6qpkrbV2dg/U/qe2om/jpXQAOsGdOo/UzThT4kHZI=",
   "pwa.js": "sha256-DsIzurZXuqklj6woOF8SN+tREtF5jEJKT3OoS9/otP0=",
   "reading-position.js": "sha256-BsfJyxNrhNQUDjseAoQtKTF1rKUkfDQRcP/w9GsmPog=",
-  "renderer.js": "sha256-Q0TENBvDjb98AUhSnfQhTduRVzX1hViYdRAubiEgsW0=",
+  "renderer.js": "sha256-n0SYpUxYZYX4gMCbCFVQzOPjn/sny9Q4CDIgyK7n77I=",
   "schema.js": "sha256-QxEKbkqgJvQ6+g8ycRhOwhZ0ruhP+ugIAGG8hDk1Xzo=",
-  "styles.css": "sha256-8j7chbonfACnaPcDLbaH+oMMIwz73HY8ovRXwrp0Gjw=",
+  "styles.css": "sha256-T+bAZbK70SB5l6hhJo7dfVEcgMdKwottc9UPGWVWsIU=",
   "viewer.js": "sha256-IxGdE2potXtMLKZ6Y5iOAjNlWMBcuS6ARy2/miirSTg="
 };
 // END GENERATED SHELL

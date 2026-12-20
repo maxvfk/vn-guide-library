@@ -12,7 +12,7 @@ function conceal(parent, spoiler, show, ...nodes) {
     return;
   }
   const details = el('details');
-  details.dataset.readerDetail = parent.id;
+  details.dataset.readerDetail = parent.id || parent.dataset.stepTarget;
   append(details, el('summary', 'Показать спойлер'), ...nodes);
   parent.append(details);
 }
@@ -27,13 +27,16 @@ export function safeURL(raw) {
   return null;
 }
 
-function sourceLink(source) {
+function sourceLink(source, compact = false) {
   const url = safeURL(source.url);
-  const row = el('div', undefined, 'row');
-  row.append(el('span', source.title || 'Источник'));
-  if (url) row.append(button('Открыть источник', () => {
+  const title = source.title || 'Источник';
+  const label = compact && source.title ? 'Источник: ' + title : title;
+  const row = el('div', undefined, compact ? 'step-source' : 'row');
+  if (!compact || !url) row.append(el('span', label));
+  if (url) row.append(button(compact ? label : 'Открыть источник', () => {
     if (confirm('Открыть внешний сайт?\n' + url)) window.open(url, '_blank', 'noopener,noreferrer');
   }));
+  if (compact && url) row.lastElementChild.setAttribute('aria-label', 'Открыть источник: ' + title);
   return row;
 }
 
@@ -72,13 +75,29 @@ function renderOverview(root, guide, record, navigate) {
   }
 }
 
-function renderStep(step, routeId, id, { check, navigate, references, collections, show }) {
+function verificationLabel(value) {
+  switch (value) {
+    case 'verified': return 'Проверен';
+    case 'unverified': return 'Не проверен';
+    case 'partial': return 'Частично проверен';
+    default: return value;
+  }
+}
+
+function renderStep(step, routeId, id, index, { check, navigate, references, collections, show }) {
   const style = ['save', 'warning', 'clue'].includes(step.type) ? ' ' + step.type : '';
-  const node = attachTarget(el('div', undefined, 'card' + style), id);
+  const node = attachTarget(el('div', undefined, 'chapter-step'), id);
+  const number = el('span', String(index + 1).padStart(2, '0'), 'step-number');
+  const body = el('div', undefined, 'step-body' + style);
+  append(node, number, body);
+  const status = verificationLabel(step.verification);
   const option = step.option ? 'Вариант ' + step.option : '';
   if (step.type === 'choice') {
-    append(node, el('strong', step.prompt || 'Выбор'),
-      paragraph(listText([option, step.verification]), 'muted'));
+    const meta = el('div', undefined, 'row muted');
+    if (step.answer) meta.append(el('span', 'Рекомендуемый ответ'));
+    if (option) meta.append(el('span', option));
+    if (status) meta.append(el('span', status, step.verification === 'verified' ? 'badge verified' : 'badge'));
+    append(body, el('strong', step.prompt || 'Выбор'), meta);
   }
   const heading = step.type === 'checkpoint'
     ? check('step:' + routeId + ':' + step.id, step.label || 'Контрольная точка')
@@ -87,11 +106,14 @@ function renderStep(step, routeId, id, { check, navigate, references, collection
   const collectionLink = collection
     ? button('К коллекции: ' + collection.name, () => navigate('collections', targetId.collection(collection.id)))
     : paragraph(step.collectionId, 'muted');
-  conceal(node, step.spoiler, show, heading, paragraph(step.text),
+  // Keep the target ID on the outer step for navigation and saved spoiler state.
+  body.dataset.stepTarget = node.id;
+  conceal(body, step.spoiler, show, heading, paragraph(step.text),
     paragraph(step.type === 'choice' ? '' : step.prompt),
     paragraph(step.type === 'choice' ? '' : option, 'muted'),
-    paragraph(step.answer, 'choice'), paragraph(step.original, 'muted'), paragraph(step.effect),
-    paragraph(step.type === 'choice' ? '' : step.verification, 'muted'), collectionLink, references(step.sourceIds));
+    paragraph(step.answer, 'choice'), paragraph(step.original && 'Оригинал: ' + step.original, 'muted'),
+    paragraph(step.effect, 'effect'),
+    paragraph(step.type === 'choice' ? '' : status, 'muted'), collectionLink, references(step.sourceIds, true));
   return node;
 }
 
@@ -101,10 +123,15 @@ function renderRoute(root, route, context) {
     paragraph(route.originalName, 'muted'), paragraph(route.tag, 'muted'),
     paragraph(route.unlock), paragraph(route.intro));
   for (const chapter of route.chapters) {
-    const section = attachTarget(card(chapter.title), targetId.chapter(route.id, chapter.id));
-    append(section, paragraph(chapter.summary, 'muted'));
+    const section = attachTarget(card('', 'chapter'), targetId.chapter(route.id, chapter.id));
+    const count = chapter.steps.length;
+    const unit = count % 100 >= 11 && count % 100 <= 14 ? 'шагов'
+      : count % 10 === 1 ? 'шаг' : [2, 3, 4].includes(count % 10) ? 'шага' : 'шагов';
+    const header = append(el('div', undefined, 'chapter-head'), el('h3', chapter.title),
+      el('small', count + ' ' + unit));
+    append(section, header, paragraph(chapter.summary, 'muted'));
     for (const [index, step] of chapter.steps.entries()) {
-      section.append(renderStep(step, route.id, targetId.step(route.id, chapter.id, index), context));
+      section.append(renderStep(step, route.id, targetId.step(route.id, chapter.id, index), index, context));
     }
     root.append(section);
   }
@@ -180,9 +207,9 @@ export function renderGuide(root, guide, record, section, show, handlers) {
       inputs.set(key, input);
       return append(el('label', undefined, 'check'), input, el('span', label));
     },
-    references(ids) {
+    references(ids, compact = false) {
       const nodes = ids.map(id => sources.get(id)).filter(Boolean);
-      return nodes.length ? append(el('div'), ...nodes.map(sourceLink)) : null;
+      return nodes.length ? append(el('div'), ...nodes.map(source => sourceLink(source, compact))) : null;
     },
   };
   const page = document.createDocumentFragment();

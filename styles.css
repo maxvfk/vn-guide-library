@@ -359,3 +359,102 @@ summary {
   display: inline-block;
   padding: 8px 0;
 }
+
+.card.chapter {
+  padding: 0;
+  font-size: .9375rem;
+}
+
+.chapter-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px;
+  border-bottom: 1px solid var(--edge);
+  background: #ffffff05;
+  border-radius: 14px 14px 0 0;
+}
+
+.chapter-head h3 {
+  flex: 1;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.chapter-head small {
+  white-space: nowrap;
+}
+
+.chapter > p {
+  margin: 12px 16px 0;
+  font-size: .875rem;
+}
+
+.chapter-step {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px;
+  margin: 0 14px;
+  padding: 18px 0;
+}
+
+.chapter-step + .chapter-step {
+  border-top: 1px dashed var(--edge);
+}
+
+.step-number {
+  color: #c6a9ec;
+  font-size: .8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-body > :first-child { margin-top: 0; }
+.step-body > :last-child { margin-bottom: 0; }
+.step-body button { max-width: 100%; overflow-wrap: anywhere; }
+.step-body .muted { font-size: .875rem; }
+.step-body .row { margin-top: 4px; }
+.step-body.warning, .step-body.clue { padding-left: 10px; }
+
+.step-body.save {
+  position: relative;
+  padding: 12px 12px 12px 36px;
+  border: 1px dashed #b49c78;
+  border-radius: 11px;
+  background: #211f202e;
+}
+
+.step-body.save::before {
+  content: '✦';
+  position: absolute;
+  left: 12px;
+  color: var(--gold);
+}
+
+.step-body.save strong, .step-body .effect { color: var(--gold); }
+.step-body .effect, .step-source { font-size: .8125rem; }
+
+.step-body .choice {
+  margin: 10px 0 6px;
+  padding: 9px 11px;
+  background: #1d3136;
+  border: 1px solid #41645b;
+  border-radius: 9px;
+}
+
+.step-body .badge {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  font-size: .75rem;
+}
+
+.step-body .verified { color: var(--green); }
+.step-source { margin-top: 8px; color: #cbd1ff; }
+.step-source button {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  padding: 7px 9px;
+  background: #20293e;
+}
