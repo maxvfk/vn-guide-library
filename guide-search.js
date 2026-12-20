@@ -1,4 +1,5 @@
 import { button, el } from './dom.js';
+import { categoryLabel, verificationLabel } from './guide.js';
 import { targetId } from './guide-targets.js';
 
 const RESULT_LIMIT = 40;
@@ -28,23 +29,35 @@ function searchIndex(guide, showSpoilers) {
         add(section, targetId.step(route.id, chapter.id, index),
           step.label || step.prompt || (step.type === 'choice' ? 'Выбор' : 'Шаг'),
           chapter.title, [step.prompt, step.text, step.option, step.answer, step.original, step.effect,
-            step.verification]);
+            step.verification, verificationLabel(step.verification)]);
       }
     }
     for (const ending of route.endings) {
       if (!visible(ending)) continue;
       add(section, targetId.ending(ending.id), ending.name, route.name,
-        [ending.kind, ending.requirements, ending.summary]);
+        [ending.kind, categoryLabel(ending.kind), ending.requirements, ending.summary]);
     }
   }
   for (const entry of guide.collections) {
     if (!visible(entry)) continue;
     add('collections', targetId.collection(entry.id), entry.name, 'Коллекции',
-      [entry.kind, entry.requirement, entry.description]);
+      [entry.kind, categoryLabel(entry.kind), entry.requirement, entry.description]);
+  }
+  for (const entry of guide.savePlan ?? []) {
+    if (visible(entry)) add('saves', targetId.savePlan(entry.id), entry.name || 'Сохранение',
+      'SAVE / LOAD', [entry.position, entry.priority, entry.purpose]);
+  }
+  for (const entry of guide.runPlan ?? []) {
+    if (visible(entry)) add('saves', targetId.runPlan(entry.id), entry.name || 'Прохождение',
+      'Порядок прохождений', [entry.load, entry.path]);
+  }
+  for (const entry of guide.caseFiles ?? []) {
+    if (visible(entry)) add('cases', targetId.caseFiles(entry.id), entry.title || 'Тема',
+      'Сюжетные темы', [entry.moment, entry.original, entry.impact, entry.status, entry.detail]);
   }
   for (const entry of guide.calendar) {
     if (!visible(entry)) continue;
-    add('calendar', targetId.calendar(entry.id), entry.when || 'Запись календаря', 'SAVE / LOAD',
+    add('calendar', targetId.calendar(entry.id), entry.when || 'Запись календаря', 'Календарь',
       [entry.action, entry.requirement]);
   }
   for (const entry of guide.cast) {
@@ -54,7 +67,7 @@ function searchIndex(guide, showSpoilers) {
   }
   for (const entry of guide.sources) {
     add('sources', targetId.source(entry.id), entry.title || 'Источник', 'Источники',
-      [entry.use, entry.language, entry.date, entry.status]);
+      [entry.use, entry.language, entry.date, entry.status, verificationLabel(entry.status)]);
   }
   for (const [index, entry] of guide.glossary.entries()) {
     add('sources', targetId.term(index), entry.term || 'Термин', 'Термины / Глоссарий', [entry.definition]);

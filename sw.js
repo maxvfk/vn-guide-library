@@ -1,6 +1,6 @@
 // The generated manifest binds each app-shell response to this worker release.
 // BEGIN GENERATED SHELL
-const VERSION = 'da9fdb255dcdd9d25d41';
+const VERSION = '6735cd92acce5ef14112';
 const ASSETS = {
   "app.js": "sha256-oTdiH+L2IMsYGNc1OGmMhQkMuhyREG0vZzrgWzZK4hE=",
   "backup.js": "sha256-xiJnBvGFNBprm5Y7SZmFbvI7RxO+99jFyRW87op9wCc=",
@@ -8,23 +8,23 @@ const ASSETS = {
   "data-controls.js": "sha256-3L7QHs4nIXDAiC9FRmnxYxVSd30WPkIj6V545JCYinI=",
   "dom.js": "sha256-xY7qwP5CBhPNqStBtr0fDAJ1RMMArdy+duhEDH4m5qY=",
   "guide-provider.js": "sha256-RLSVHnagOAAz9WUx+XOVwqdXBGRGMef4pJdY4RShXRA=",
-  "guide-search.js": "sha256-mXrTSO5TRpaxFIStTNtMa+bGy6v/RtsVC1DfxHIPbZ8=",
-  "guide-targets.js": "sha256-BAeiQ5B3BgPZLHO1wAoWksB3HGF8xFO9AiecGhPoHjE=",
-  "guide.js": "sha256-FN9WouCDAhCu/U4Vm12xLs6EM5xD44cVoEfPbBCt0NU=",
+  "guide-search.js": "sha256-24HprCI38mXNfrNTCtXuEqHzgBCb51UIBM5Sx8znqGs=",
+  "guide-targets.js": "sha256-wXrHRBJzkPmMeDdMVG0VvXMrDtyJxkhN7Ct8cO3j944=",
+  "guide.js": "sha256-cCPm3uD4gBGPp4aYdFkmbPzZ27Rkg26cnBWe3LqCEJA=",
   "icons/icon-192.png": "sha256-0at5+zl8WNm8mwYMY8OOrsBvs/wcglzOEXx06RBQRMg=",
   "icons/icon-512.png": "sha256-wIL5ImLtIgonCdLb+9SmFA+/77sZ+VZses0CtFnBBBg=",
   "icons/maskable-512.png": "sha256-tbZAbfpnvtzD01RpvSSEesDPYKJ60ny4OqZ5dFwUscI=",
   "index.html": "sha256-/4tX0w87BrBCYw777n0GYvllfH5Yjqic8s94wfRa78Y=",
   "json-file.js": "sha256-PIUW7D7fLBOjpToLL0MDJ6d7YW+S44fpnkoQjV7SelY=",
-  "legacy-progress.js": "sha256-Biw59blFcJhDjdkz4VMi0O2HjwWK8Csqjo2pScTbfxk=",
-  "library-store.js": "sha256-dnwr0XhUdzoIBzmbJNTSFGDazAZakHVOctJySK2O3Pc=",
+  "legacy-progress.js": "sha256-ndJthGB1jQugLqilLGFbdlRy9r8iDMR40S0lPOdrEAs=",
+  "library-store.js": "sha256-V9XSaZ1nBzwIsNsoj8ZrkRBfgQlNrco3bRMeT6CzJYw=",
   "manifest.webmanifest": "sha256-pi6qpkrbV2dg/U/qe2om/jpXQAOsGdOo/UzThT4kHZI=",
   "pwa.js": "sha256-DsIzurZXuqklj6woOF8SN+tREtF5jEJKT3OoS9/otP0=",
   "reading-position.js": "sha256-BsfJyxNrhNQUDjseAoQtKTF1rKUkfDQRcP/w9GsmPog=",
-  "renderer.js": "sha256-n0SYpUxYZYX4gMCbCFVQzOPjn/sny9Q4CDIgyK7n77I=",
-  "schema.js": "sha256-QxEKbkqgJvQ6+g8ycRhOwhZ0ruhP+ugIAGG8hDk1Xzo=",
-  "styles.css": "sha256-T+bAZbK70SB5l6hhJo7dfVEcgMdKwottc9UPGWVWsIU=",
-  "viewer.js": "sha256-IxGdE2potXtMLKZ6Y5iOAjNlWMBcuS6ARy2/miirSTg="
+  "renderer.js": "sha256-/x2fnUZ0EEu8BNE+U9WLRvx1dKeK14ffPiHLFN9o1O8=",
+  "schema.js": "sha256-n/2ixK+eO3Q+2+EZAN+kxf1OSLiLeRoqUl8OymJDye0=",
+  "styles.css": "sha256-X9YDVwnVPyuKfW/B8rVr/tUOy4lufUL1slV0gdr30DQ=",
+  "viewer.js": "sha256-R4AiXUT+IqDU14eWIusoLKs5yWqMuXj7TLUAtKFoOV8="
 };
 // END GENERATED SHELL
 

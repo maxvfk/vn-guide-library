@@ -1,4 +1,5 @@
 import { describeGuide, guideIdentity, marked, planUpdate, validSession } from './guide.js';
+import { parseGuide } from './schema.js';
 
 export const DB_NAME = 'vn-guide-library-v1';
 const DB_VERSION = 3;
@@ -286,6 +287,28 @@ export class LibraryStore {
           if (!allowMissing) throw new Error('Данные гайда отсутствуют в хранилище');
           tx.objectStore(APP_META).delete(ACTIVE);
           return;
+        }
+        // Rebuild older projections only for the selected guide. Keep the
+        // original payload untouched and never drop a known progress key.
+        if (!payload.guide.runPlan && payload.rawBytes) {
+          let next;
+          try {
+            next = parseGuide(new TextDecoder('utf-8', { fatal: true }).decode(payload.rawBytes));
+          } catch {
+            // A legacy payload may no longer parse. Its stored projection still works.
+          }
+          if (next && guideIdentity(next) === record.canonicalIdentity) {
+            const keys = describeGuide(next).progressKeys;
+            const allowed = new Set(keys);
+            if (record.progressKeys.every(key => allowed.has(key))) {
+              if (reader && keys.length > record.progressKeys.length) {
+                record.progressKeys = keys;
+                record.revision = typeof record.revision === 'number' ? record.revision + 1 : crypto.randomUUID();
+                guides.put(record);
+              }
+              if (keys.length === record.progressKeys.length) payload.guide = next;
+            }
+          }
         }
         if (touch) {
           record.lastOpened = Date.now();

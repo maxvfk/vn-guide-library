@@ -3,12 +3,20 @@ import { jsonObject, readJSONFile, requireFields } from './json-file.js';
 
 const LEGACY_SCHEMA = 'vn-guide-progress/v1';
 const MAX_LEGACY_BYTES = 2 * 1024 ** 2;
-const KEY = /^(?:(?:end|extra):[A-Za-z0-9_.-]{1,160}|step:[A-Za-z0-9_.-]{1,160}:[A-Za-z0-9_.-]{1,160})$/;
+const KEY = /^(?:(?:end|extra|run):[A-Za-z0-9_.-]{1,160}|step:[A-Za-z0-9_.-]{1,160}:[A-Za-z0-9_.-]{1,160})$/;
 
 export async function previewLegacyProgress(file, record) {
   const data = await readJSONFile(file, MAX_LEGACY_BYTES, 'Файл старых отметок');
   if (!jsonObject(data) || data.schema !== LEGACY_SCHEMA) throw new Error('Неподдерживаемая версия файла отметок');
-  requireFields(data, ['schema', 'guideId', 'edition', 'checked'], 'файл старых отметок');
+  const fields = ['schema', 'guideId', 'edition', 'checked'];
+  if (Object.hasOwn(data, 'exportedAt')) {
+    if (typeof data.exportedAt !== 'string' || data.exportedAt.length !== 24 ||
+        !Number.isFinite(Date.parse(data.exportedAt)) || new Date(data.exportedAt).toISOString() !== data.exportedAt) {
+      throw new Error('Некорректная дата экспорта');
+    }
+    fields.push('exportedAt');
+  }
+  requireFields(data, fields, 'файл старых отметок');
   if (typeof data.guideId !== 'string' || typeof data.edition !== 'string' || data.edition.trim().length > 200 ||
       JSON.stringify([data.guideId, data.edition.trim()]) !== record.canonicalIdentity) {
     throw new Error('Файл отметок относится к другой игре или изданию');

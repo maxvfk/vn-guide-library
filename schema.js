@@ -111,6 +111,7 @@ export function projectGuide(input) {
     return {
       ...fields(route, ['originalName', 'tag', 'unlock', 'intro']),
       name: string(route.name, 'route.name', { required: true, max: 500 }),
+      color: typeof route.color === 'string' && /^#[0-9a-f]{6}$/i.test(route.color) ? route.color : '',
       order: Number.isFinite(route.order) ? route.order : 0,
       sourceIds: sourceIds(route),
       chapters,
@@ -135,7 +136,29 @@ export function projectGuide(input) {
   const sources = records(data.sources, 'source', {}, entry =>
     fields(entry, ['title', 'url', 'language', 'date', 'use', 'status']));
   const glossary = array(data.glossary, 'glossary').map(entry => fields(entry, ['term', 'definition']));
-  return { schemaVersion: 1, game, routes, collections, calendar, cast, sources, glossary };
+  // Earlier readers ignored these optional arrays. Keep the core usable if an
+  // unrelated extension has the same name. Never project a partially valid list.
+  const skipped = [];
+  function extension(name, names) {
+    const before = remaining;
+    try {
+      return records(data[name], name, {}, entry => ({
+        ...fields(entry, names),
+        spoiler: boolean(entry.spoiler, 'spoiler'),
+        sourceIds: sourceIds(entry),
+      }));
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      remaining = before;
+      skipped.push(name);
+      return [];
+    }
+  }
+  const savePlan = extension('savePlan', ['name', 'position', 'priority', 'purpose']);
+  const runPlan = extension('runPlan', ['name', 'load', 'path', 'endId', 'extraId']);
+  const caseFiles = extension('caseFiles', ['title', 'moment', 'original', 'impact', 'status', 'detail']);
+  return { schemaVersion: 1, game, routes, collections, calendar, cast, sources, glossary,
+    savePlan, runPlan, caseFiles, skipped };
 }
 
 export function parseGuide(raw) {

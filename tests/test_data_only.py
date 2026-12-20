@@ -432,7 +432,7 @@ def test_persistence(context, page, url):
     page.get_by_label('Раздел гайда').select_option('cast')
     status(page, 'Изменения из другой вкладки загружены', error=True)
     expect(page.get_by_label('Раздел гайда')).to_have_value('calendar')
-    expect(page.get_by_role('heading', name='SAVE / LOAD')).to_be_visible()
+    expect(page.get_by_role('heading', name='Календарь')).to_be_visible()
     select_section(page, 'route:r1')
     other.get_by_label('Раздел гайда').select_option('route:r1')
     status(other, 'Изменения из другой вкладки загружены', error=True)
