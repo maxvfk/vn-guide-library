@@ -137,9 +137,9 @@ def test_chapter_layout(context, url):
     assert page.locator('.chapter-head small').inner_text() == '3 шага'
     assert page.locator('.verified').inner_text() == 'Проверен'
     assert page.locator('.step-source button').inner_text().startswith('Источник:')
-    assert page.locator('details').get_attribute('data-reader-detail') == 'guide-step:r:c:2'
+    assert page.locator('.chapter details').get_attribute('data-reader-detail') == 'guide-step:r:c:2'
     assert not page.get_by_text('Скрытый текст').is_visible()
-    page.locator('summary').click()
+    page.locator('.chapter summary').click()
     assert page.get_by_text('Скрытый текст').is_visible()
     page.close()
 
