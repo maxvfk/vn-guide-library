@@ -547,6 +547,8 @@ body:has(.reader) header { padding-block: 8px; }
 .task:has(input:checked) { border-color: #568e71; background: #1d3836; }
 .reader .row button { padding: 8px 10px; font-size: .8125rem; }
 .reader summary { padding: 3px 0; }
+.reader details[open] > summary .reveal,
+.reader details:not([open]) > summary .conceal { display: none; }
 .reader ul { padding-inline-start: 20px; }
 .timeline section { padding: 9px 0; }
 .timeline section + section { border-top: 1px dashed var(--edge); }

@@ -13,7 +13,9 @@ function conceal(parent, spoiler, show, ...nodes) {
   }
   const details = el('details');
   details.dataset.readerDetail = parent.id || parent.dataset.stepTarget;
-  append(details, el('summary', 'Показать спойлер'), ...nodes);
+  const summary = append(el('summary'), el('span', 'Показать спойлер', 'reveal'),
+    el('span', 'Скрыть спойлер', 'conceal'));
+  append(details, summary, ...nodes);
   parent.append(details);
 }
 

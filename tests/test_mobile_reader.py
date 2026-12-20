@@ -121,7 +121,9 @@ def run(page):
                     page.locator('.chapter').evaluate('node => node.scrollIntoView()')
                     page.screenshot(path=str(Path(output) / f'{width}-chapter.png'))
             for summary in page.locator('.reader summary').all():
+                assert summary.inner_text() == 'Показать спойлер'
                 summary.click()
+                assert summary.inner_text() == 'Скрыть спойлер'
             if output and section == 'route:r1':
                 page.locator('.task').last.evaluate('node => node.scrollIntoView()')
                 page.screenshot(path=str(Path(output) / f'{width}-endings.png'))
