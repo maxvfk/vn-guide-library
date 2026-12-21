@@ -22,7 +22,7 @@ export function marked(record, key) {
 }
 
 export function isEvidence(entry) {
-  return ['Clue', 'Item', 'Document', 'Evidence'].includes(entry.kind);
+  return ['clue', 'item', 'document', 'evidence'].includes(normalizeCode(entry.kind));
 }
 
 export function sections(guide) {
@@ -66,15 +66,19 @@ export function planUpdate(record, incoming) {
   };
 }
 
+function normalizeCode(value) {
+  return value?.trim().toLowerCase();
+}
+
 const categories = new Map(Object.entries({
   CG: 'Галерея CG', Scene: 'Сцены', Achievement: 'Достижения', Clue: 'Улики',
   Item: 'Предметы', Evidence: 'Доказательства', Document: 'Документы', Quiz: 'Вопросы',
   Other: 'Дополнительно', True: 'Истинная', Bad: 'Плохая', Normal: 'Обычная',
   Good: 'Хорошая', Main: 'Основная', Side: 'Побочная', Variant: 'Вариант',
-}));
+}).map(([code, label]) => [normalizeCode(code), label]));
 
 export function categoryLabel(value) {
-  return categories.get(value) ?? value;
+  return categories.get(normalizeCode(value)) ?? value;
 }
 
 const statuses = new Map(Object.entries({
@@ -84,6 +88,10 @@ const statuses = new Map(Object.entries({
   unknown: 'Нет сведений', pending: 'Ожидает проверки', reference: 'Справочник',
 }));
 
+export function isVerified(value) {
+  return normalizeCode(value) === 'verified';
+}
+
 export function verificationLabel(value) {
-  return statuses.get(value?.trim().toLowerCase()) ?? value;
+  return statuses.get(normalizeCode(value)) ?? value;
 }

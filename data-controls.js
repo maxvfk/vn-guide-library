@@ -167,7 +167,7 @@ export function setupDataControls(root, store, { settled, restored, progressImpo
     resetLegacy();
     run(async () => {
       report('');
-      const record = await store.metadata(libraryId);
+      const record = await store.legacyTarget(libraryId);
       if (!record) throw new Error('Целевой гайд уже удалён. Откройте свежий список.');
       if (!targetGenerations?.has(libraryId) || record.generation !== targetGenerations.get(libraryId)) {
         throw new LibraryChangedError();

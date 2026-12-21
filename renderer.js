@@ -1,5 +1,5 @@
 import { append, button, card, el, paragraph } from './dom.js';
-import { categoryLabel, isEvidence, marked, verificationLabel } from './guide.js';
+import { categoryLabel, isEvidence, isVerified, marked, verificationLabel } from './guide.js';
 import { attachTarget, targetId } from './guide-targets.js';
 
 function listText(values) {
@@ -97,7 +97,7 @@ function renderOverview(root, guide, navigate) {
   root.append(hero);
   if (game.notice || game.isDemo) {
     root.append(append(card('', 'notice'),
-      el('strong', game.isDemo ? 'Демо-версия' : 'Проверьте издание'), paragraph(game.notice)));
+      el('strong', game.isDemo ? 'Демо-версия' : 'Примечание'), paragraph(game.notice)));
   }
   if (guide.skipped?.length) root.append(paragraph('Часть дополнительных данных не прошла проверку.', 'notice'));
   const facts = el('div', undefined, 'facts');
@@ -119,10 +119,15 @@ function renderOverview(root, guide, navigate) {
     root.append(link);
   }
   append(root, meter('Все концовки', guide.routes.flatMap(route => route.endings), 'end:'),
-    meter('Коллекции', guide.collections, 'extra:'));
+    meter('Коллекции', guide.collections, 'extra:'),
+    meter('Прохождения', guide.runPlan ?? [], 'run:'));
 }
 
 const stepLabels = { warning: 'Важное предупреждение', save: 'Точка сохранения', clue: 'Осмотреть' };
+
+function actions(...buttons) {
+  return buttons.some(Boolean) ? append(el('div', undefined, 'row reader-actions'), ...buttons) : null;
+}
 
 function renderStep(step, routeId, id, index, { check, navigate, references, collections, show }) {
   const style = ['save', 'warning', 'clue', 'note'].includes(step.type) ? ' ' + step.type : '';
@@ -134,9 +139,9 @@ function renderStep(step, routeId, id, index, { check, navigate, references, col
   const option = step.option ? 'Вариант ' + step.option : '';
   if (step.type === 'choice') {
     const meta = el('div', undefined, 'row muted');
-    if (step.answer) meta.append(el('span', 'Рекомендуемый ответ'));
-    if (option) meta.append(el('span', option));
-    if (status) meta.append(el('span', status, step.verification === 'verified' ? 'badge verified' : 'badge'));
+    const caption = listText([step.answer.trim() && 'Рекомендуемый ответ', option]);
+    if (caption) meta.append(el('span', caption));
+    if (status) meta.append(el('span', status, isVerified(step.verification) ? 'badge verified' : 'badge'));
     append(body, el('strong', step.prompt || 'Выбор'), meta);
   }
   const label = step.label || stepLabels[step.type];
@@ -145,14 +150,16 @@ function renderStep(step, routeId, id, index, { check, navigate, references, col
     : label ? el('strong', label) : null;
   const collection = collections.get(step.collectionId);
   const collectionLink = collection
-    ? button('К коллекции: ' + collection.name, () => navigate('collections', targetId.collection(collection.id)))
+    ? actions(button('К коллекции: ' + collection.name, () => navigate('collections', targetId.collection(collection.id))))
     : step.collectionId && paragraph('Запись коллекции недоступна', 'muted');
   // Keep the target ID on the outer step for navigation and saved spoiler state.
   body.dataset.stepTarget = node.id;
   conceal(body, step.spoiler, show, heading, paragraph(step.text),
     paragraph(step.type === 'choice' ? '' : step.prompt),
     paragraph(step.type === 'choice' ? '' : option, 'muted'),
-    paragraph(step.answer || (step.type === 'choice' ? 'Ответ не указан' : ''), 'choice'), paragraph(step.original && 'Оригинал: ' + step.original, 'muted'),
+    step.answer.trim() ? paragraph(step.answer, 'choice')
+      : step.type === 'choice' && paragraph('Ответ не указан', 'muted'),
+    paragraph(step.original && 'Оригинал: ' + step.original, 'muted'),
     paragraph(step.effect, 'effect'),
     paragraph(step.type === 'choice' ? '' : status, 'muted'), collectionLink, references(step.sourceIds, true));
   return node;
@@ -162,11 +169,11 @@ function renderRoute(root, route, context) {
   const { check, references, show } = context;
   const info = accent(attachTarget(card('', 'route-info'), targetId.route(route.id)), route);
   const pills = el('div', undefined, 'row');
-  for (const tag of [route.tag, route.order && '№ ' + route.order]) {
+  for (const tag of [route.tag, '№ ' + (route.order || context.routeNumber)]) {
     if (tag) pills.append(el('span', tag, 'badge'));
   }
   append(info, pills, el('h2', route.name), paragraph(route.originalName, 'muted'),
-    field('Доступ:', route.unlock), paragraph(route.intro), meter('Отмечено', route.endings, 'end:'));
+    field('Доступ:', route.unlock), paragraph(route.intro), meter('Концовки', route.endings, 'end:'));
   root.append(info);
   for (const chapter of route.chapters) {
     const section = attachTarget(card('', 'chapter'), targetId.chapter(route.id, chapter.id));
@@ -203,6 +210,7 @@ function renderCollections(root, guide, { check, navigate, references, routes, s
     groups.get(kind).push(entry);
   }
   if (!groups.size) root.append(paragraph('В коллекции пока нет записей.', 'muted'));
+  else if (evidence) root.append(paragraph('Отметки общие с разделом «Коллекции».', 'muted'));
   else root.append(paragraph('Отметки относятся к пунктам списка. Процент галереи в игре может отличаться.', 'muted'));
   for (const [kind, items] of groups) {
     root.append(append(el('h3', undefined, 'group'), meter(kind, items, 'extra:')));
@@ -246,7 +254,7 @@ function renderCast(root, guide, { navigate, references, routes }) {
 }
 
 function renderSaves(root, guide, { check, references, show, navigate, collections }) {
-  root.append(el('h2', 'SAVE / LOAD'));
+  if (guide.savePlan.length) root.append(el('h2', 'SAVE / LOAD'));
   for (const entry of guide.savePlan) {
     const section = attachTarget(card(''), targetId.savePlan(entry.id));
     append(section, paragraph(entry.priority, 'kicker'), el('h3', entry.name || 'Сохранение'));
@@ -264,10 +272,12 @@ function renderSaves(root, guide, { check, references, show, navigate, collectio
     const section = attachTarget(card('', 'task'), targetId.runPlan(entry.id));
     section.append(check('run:' + entry.id, (index + 1) + '. ' + (entry.name || 'Прохождение')));
     conceal(section, entry.spoiler, show, paragraph(entry.load, 'gold'), paragraph(entry.path),
-      endings.has(entry.endId) && button('К концовке', () =>
-        navigate('route:' + endings.get(entry.endId), targetId.ending(entry.endId))),
-      collections.has(entry.extraId) && button('К коллекции', () =>
-        navigate('collections', targetId.collection(entry.extraId))), references(entry.sourceIds));
+      actions(
+        endings.has(entry.endId) && button('К концовке', () =>
+          navigate('route:' + endings.get(entry.endId), targetId.ending(entry.endId))),
+        collections.has(entry.extraId) && button('К коллекции', () =>
+          navigate('collections', targetId.collection(entry.extraId))),
+      ), references(entry.sourceIds));
     root.append(section);
   }
 }
@@ -292,7 +302,7 @@ function quality(guide) {
   const missing = records.flatMap(entry => entry.sourceIds).filter(id => !ids.has(id)).length;
   const checks = card('Проверка данных');
   for (const [name, count] of [
-    ['Выборы без подтверждения', choices.filter(step => step.verification !== 'verified').length],
+    ['Выборы без подтверждения', choices.filter(step => !isVerified(step.verification)).length],
     ['Ссылки на отсутствующие источники', missing],
     ['Источники без допустимого адреса', guide.sources.filter(source => !safeURL(source.url)).length],
     ['Маршруты без концовок', guide.routes.filter(route => !route.endings.length).length],
@@ -340,7 +350,7 @@ export function renderGuide(root, guide, record, section, show, handlers) {
   const page = document.createDocumentFragment();
   const route = section.startsWith('route:') ? routes.get(section.slice(6)) : undefined;
   if (route) {
-    renderRoute(page, route, context);
+    renderRoute(page, route, { ...context, routeNumber: guide.routes.indexOf(route) + 1 });
   } else {
     const render = {
       saves: renderSaves, cases: renderCases,

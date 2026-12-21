@@ -206,7 +206,7 @@ summary {
 
 .section-controls {
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   z-index: 2;
   padding: 6px 0;
   border-bottom: 1px solid var(--edge);
@@ -370,7 +370,7 @@ summary {
 
 .chapter > p {
   margin: 12px 16px 0;
-  font-size: .875rem;
+  font-size: .8125rem;
 }
 
 .chapter-step {
@@ -395,8 +395,8 @@ summary {
 .step-body > :first-child { margin-top: 0; }
 .step-body > :last-child { margin-bottom: 0; }
 .step-body button { max-width: 100%; overflow-wrap: anywhere; }
-.step-body .muted, .chapter > p { font-size: .8125rem; }
-.step-body .row { margin-top: 4px; }
+.step-body .muted { font-size: .8125rem; }
+.step-body .row { margin-top: 4px; gap: 5px; }
 .step-body.warning {
   background: #5b2b3645;
   border: 1px solid #a25d6a;
@@ -434,6 +434,8 @@ summary {
 .step-body .effect, .step-source { font-size: .8125rem; }
 
 .step-body .choice {
+  color: #b8ebcd;
+  font-weight: 750;
   margin: 10px 0 6px;
   padding: 9px 11px;
   background: #1d3136;
@@ -467,13 +469,29 @@ summary {
 }
 .section-controls button {
   padding: 5px 3px;
-  min-height: 40px;
+  min-height: 44px;
   font-size: .8125rem;
   overflow-wrap: anywhere;
 }
 .section-controls select { padding: 8px; text-overflow: ellipsis; }
 #app:has(.reader) h1 { font-size: 1.125rem; margin: 10px 0; }
-body:has(.reader) header { padding-block: 8px; }
+body:has(.reader) header {
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-bottom: 8px;
+}
+
+#app:has(.reader) > .status.error {
+  position: fixed;
+  z-index: 3;
+  bottom: 0;
+  inset-inline: 0;
+  margin: 0;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  background: #321c29;
+  max-height: 25dvh;
+  overflow: auto;
+}
+#app:has(> .status.error) .reader { padding-bottom: 25dvh; }
 .reader {
   font-size: .875rem;
   overflow-wrap: anywhere;
@@ -533,9 +551,15 @@ body:has(.reader) header { padding-block: 8px; }
   display: block;
   width: 100%;
   height: 7px;
+  background: #313b56;
+  border-radius: 8px;
   accent-color: var(--green);
 }
 .meter progress::-webkit-progress-bar { background: #313b56; border-radius: 8px; }
+.meter progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #a797ee, #91d2bb);
+  border-radius: 8px;
+}
 .meter progress::-webkit-progress-value {
   background: linear-gradient(90deg, #a797ee, #91d2bb);
   border-radius: 8px;
@@ -545,7 +569,8 @@ body:has(.reader) header { padding-block: 8px; }
 .reader .check { font-weight: 700; min-height: 44px; align-items: center; cursor: pointer; margin: 0; }
 .reader .check input { margin: 0; }
 .task:has(input:checked) { border-color: #568e71; background: #1d3836; }
-.reader .row button { padding: 8px 10px; font-size: .8125rem; }
+.reader .reader-actions { margin-top: 8px; gap: 8px; }
+.reader .row button { min-height: 44px; padding: 8px 10px; font-size: .8125rem; }
 .reader summary { padding: 3px 0; }
 .reader details[open] > summary .reveal,
 .reader details:not([open]) > summary .conceal { display: none; }
@@ -553,9 +578,7 @@ body:has(.reader) header { padding-block: 8px; }
 .timeline section { padding: 9px 0; }
 .timeline section + section { border-top: 1px dashed var(--edge); }
 .source .row > span { font-size: 1rem; font-weight: 700; color: #cbd1ff; }
-.step-body .choice { color: #b8ebcd; font-weight: 750; }
 .step-body.save p { font-size: .8125rem; }
-.step-body .row { gap: 5px; }
 @media (max-height: 480px) {
   .section-controls { position: static; }
   .reader [tabindex] { scroll-margin-block-start: 8px; }

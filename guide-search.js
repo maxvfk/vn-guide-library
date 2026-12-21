@@ -53,7 +53,7 @@ function searchIndex(guide, showSpoilers) {
   }
   for (const entry of guide.caseFiles ?? []) {
     if (visible(entry)) add('cases', targetId.caseFiles(entry.id), entry.title || 'Тема',
-      'Сюжетные темы', [entry.moment, entry.original, entry.impact, entry.status, entry.detail]);
+      'Сюжетные темы', [entry.moment, entry.original, entry.impact, entry.status, verificationLabel(entry.status), entry.detail]);
   }
   for (const entry of guide.calendar) {
     if (!visible(entry)) continue;
