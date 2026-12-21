@@ -3,7 +3,7 @@ import { marked, sections, validSession } from './guide.js';
 import { createGuideSearch } from './guide-search.js';
 import { StaleRevisionError } from './library-store.js';
 import { trackPosition } from './reading-position.js';
-import { renderGuide, updateOverviewProgress } from './renderer.js';
+import { renderGuide, updateReaderProgress } from './renderer.js';
 
 export function showViewer(root, store, opened, { leave, say, openData }) {
   // This queue and all of its callbacks belong to one opening of one guide.
@@ -106,10 +106,12 @@ export function showViewer(root, store, opened, { leave, say, openData }) {
     if (rebuild || renderedSession?.section !== session.section || renderedSession.show !== session.show) {
       renderedSession = session;
       inputs = renderGuide(content, guide, record, session.section, session.show, { navigate, check });
+    } else {
+      updateReaderProgress(content, guide, record);
     }
-    if (sectionChanged || rebuild) window.scrollTo(0, 0);
+    if (rebuild) window.scrollTo(0, 0);
+    else if (sectionChanged) window.scrollTo(0, content.offsetTop - controls.offsetHeight);
     for (const key of inputs.keys()) syncMark(key);
-    updateOverviewProgress(content, guide, record);
   }
 
   async function recover(error) {
@@ -182,6 +184,7 @@ export function showViewer(root, store, opened, { leave, say, openData }) {
       finish: () => {
         if (pendingMarks.get(key) === action) pendingMarks.delete(key);
         syncMark(key);
+        updateReaderProgress(content, guide, record);
       },
       message: 'Прогресс сохранён',
     };

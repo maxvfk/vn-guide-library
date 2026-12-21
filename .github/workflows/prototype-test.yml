@@ -23,3 +23,4 @@ jobs:
       - run: python tests/test_m3_pwa.py
       - run: python tests/test_m3_remediation.py
       - run: python tests/test_m4a.py
+      - run: python tests/test_mobile_reader.py

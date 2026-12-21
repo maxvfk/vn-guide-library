@@ -1,4 +1,5 @@
 import { describeGuide, guideIdentity, marked, planUpdate, validSession } from './guide.js';
+import { parseGuide } from './schema.js';
 
 export const DB_NAME = 'vn-guide-library-v1';
 const DB_VERSION = 3;
@@ -72,6 +73,23 @@ function requireRecord(record) {
 
 function checkRevision(record, revision) {
   if (!record || record.revision !== revision) throw new StaleRevisionError();
+}
+
+// The previously accepted projection remains usable if the original bytes
+// are unavailable, incompatible or would remove any known progress key.
+function expandedProjection(record, payload) {
+  const { guide, rawBytes } = payload;
+  if (!rawBytes || (guide.runPlan && guide.savePlan && guide.caseFiles)) return null;
+  let next;
+  try {
+    next = parseGuide(new TextDecoder('utf-8', { fatal: true }).decode(rawBytes));
+  } catch {
+    return null;
+  }
+  if (guideIdentity(next) !== record.canonicalIdentity) return null;
+  const keys = describeGuide(next).progressKeys;
+  const allowed = new Set(keys);
+  return record.progressKeys.every(key => allowed.has(key)) ? { guide: next, keys } : null;
 }
 
 export class LibraryStore {
@@ -287,10 +305,15 @@ export class LibraryStore {
           tx.objectStore(APP_META).delete(ACTIVE);
           return;
         }
-        if (touch) {
-          record.lastOpened = Date.now();
-          guides.put(record);
+        const next = expandedProjection(record, payload);
+        const extend = next && next.keys.length > record.progressKeys.length;
+        if (next && (reader || !extend)) payload.guide = next.guide;
+        if (reader && extend) {
+          record.progressKeys = next.keys;
+          record.revision = typeof record.revision === 'number' ? record.revision + 1 : crypto.randomUUID();
         }
+        if (touch) record.lastOpened = Date.now();
+        if (touch || (reader && extend)) guides.put(record);
         const opened = { record, guide: payload.guide };
         if (!reader) {
           result(opened);
@@ -401,9 +424,27 @@ export class LibraryStore {
         ? record : { ...record, session });
   }
 
-  mergeProgress(libraryId, revision, keys) {
+  // Derive the allowlist without opening a reader or mutating the catalog.
+  async legacyTarget(libraryId) {
+    const { record, payload } = await this.#transaction(BOTH_STORES, 'readonly', (tx, read, result) => {
+      read(tx.objectStore(GUIDES).get(libraryId), record => {
+        read(tx.objectStore(PAYLOADS).get(libraryId), payload => result({ record, payload }));
+      });
+    });
+    if (!record) return undefined;
+    if (!payload) throw new Error('Данные гайда отсутствуют в хранилище');
+    const next = expandedProjection(record, payload);
+    return next ? { ...record, progressKeys: next.keys } : record;
+  }
+
+  async mergeProgress(libraryId, revision, keys) {
+    // Re-derive run keys from local data. The revision is checked again inside
+    // the write transaction, so an intervening replacement invalidates the merge.
+    const target = keys.some(key => key.startsWith('run:')) ? await this.legacyTarget(libraryId) : null;
+    if (target) checkRevision(target, revision);
     return this.#change(libraryId, revision, GUIDES, record => {
-      const allowed = new Set(record.progressKeys);
+      const progressKeys = target?.progressKeys ?? record.progressKeys;
+      const allowed = new Set(progressKeys);
       const progress = { ...record.progress };
       let changed = false;
       for (const key of keys) {
@@ -412,7 +453,7 @@ export class LibraryStore {
         progress[key] = true;
         changed = true;
       }
-      return changed ? { ...record, progress } : record;
+      return changed ? { ...record, progressKeys, progress } : record;
     });
   }
 

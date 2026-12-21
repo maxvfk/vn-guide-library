@@ -115,6 +115,35 @@ def app_page(context, url):
     return page
 
 
+def test_chapter_layout(context, url):
+    page = app_page(context, url)
+    page.evaluate("""async () => {
+      const {renderGuide} = await import('/renderer.js');
+      const {projectGuide} = await import('/schema.js');
+      const guide = projectGuide({schemaVersion:1,game:{id:'demo',title:'Demo'},
+        sources:[{id:'src',title:'Example '.repeat(9),url:'https://example.org'}],
+        routes:[{id:'r',name:'Маршрут',endings:[{id:'e',name:'Финал'}],
+          chapters:[{id:'c',title:'Тестовая глава с длинным заголовком',
+            steps:[{type:'save',label:'LOAD 1',text:'Загрузите сохранение.'},
+              {type:'choice',prompt:'Куда идти?',answer:'Идти прямо',original:'直進',
+               verification:'verified',effect:'Открывает маршрут',sourceIds:['src']},
+              {type:'note',text:'Скрытый текст',spoiler:true}]}]}]});
+      renderGuide(document.getElementById('app'),guide,{progress:{}},'route:r',false,{});
+    }""")
+    for width in (320, 360, 390, 430):
+        page.set_viewport_size(dict(width=width, height=800))
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert page.locator('.step-number').all_text_contents() == ['01','02','03']
+    assert page.locator('.chapter-head small').inner_text() == '3 шага'
+    assert page.locator('.verified').inner_text() == 'Проверен'
+    assert page.locator('.step-source button').inner_text().startswith('Источник:')
+    assert page.locator('.chapter details').get_attribute('data-reader-detail') == 'guide-step:r:c:2'
+    assert not page.get_by_text('Скрытый текст').is_visible()
+    page.locator('.chapter summary').click()
+    assert page.get_by_text('Скрытый текст').is_visible()
+    page.close()
+
+
 def test_schema(page):
     base = fixture()
     cases = [
@@ -403,7 +432,7 @@ def test_persistence(context, page, url):
     page.get_by_label('Раздел гайда').select_option('cast')
     status(page, 'Изменения из другой вкладки загружены', error=True)
     expect(page.get_by_label('Раздел гайда')).to_have_value('calendar')
-    expect(page.get_by_role('heading', name='SAVE / LOAD')).to_be_visible()
+    expect(page.get_by_role('heading', name='Календарь')).to_be_visible()
     select_section(page, 'route:r1')
     other.get_by_label('Раздел гайда').select_option('route:r1')
     status(other, 'Изменения из другой вкладки загружены', error=True)
@@ -684,6 +713,7 @@ def main():
         try:
             page = app_page(context, url)
             print('Chromium', page.evaluate('navigator.userAgent'), 'on', app, flush=True)
+            test_chapter_layout(context, url)
             test_schema(page)
             test_render_and_network(context, page, app, sink, sink_hits)
             test_persistence(context, page, url)

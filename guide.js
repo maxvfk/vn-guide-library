@@ -13,11 +13,16 @@ export function progressKeys(guide) {
     }
   }
   for (const collection of guide.collections) keys.add('extra:' + collection.id);
+  for (const run of guide.runPlan ?? []) keys.add('run:' + run.id);
   return [...keys];
 }
 
 export function marked(record, key) {
   return Object.hasOwn(record.progress, key) && record.progress[key] === true;
+}
+
+export function isEvidence(entry) {
+  return ['clue', 'item', 'document', 'evidence'].includes(normalizeCode(entry.kind));
 }
 
 export function sections(guide) {
@@ -26,9 +31,12 @@ export function sections(guide) {
     ...guide.routes.map(route => ['route:' + route.id, route.name]),
     ['collections', 'Коллекции / 100%'],
   ];
-  if (guide.calendar.length) result.push(['calendar', 'SAVE / LOAD']);
+  if (guide.savePlan?.length || guide.runPlan?.length) result.push(['saves', 'SAVE / LOAD']);
+  if (guide.caseFiles?.length) result.push(['cases', 'Сюжетные темы']);
+  if (guide.collections.some(isEvidence)) result.push(['evidence', 'Расследование']);
+  if (guide.calendar.length) result.push(['calendar', 'Календарь']);
   if (guide.cast.length) result.push(['cast', 'Сэйю и роли']);
-  if (guide.sources.length || guide.glossary.length) result.push(['sources', 'Источники и термины']);
+  if (guide.sources.length || guide.glossary.length || guide.routes.length) result.push(['sources', 'Источники и термины']);
   return result;
 }
 
@@ -56,4 +64,34 @@ export function planUpdate(record, incoming) {
     removed,
     markedRemoved: removed.filter(key => marked(record, key)),
   };
+}
+
+function normalizeCode(value) {
+  return value?.trim().toLowerCase();
+}
+
+const categories = new Map(Object.entries({
+  CG: 'Галерея CG', Scene: 'Сцены', Achievement: 'Достижения', Clue: 'Улики',
+  Item: 'Предметы', Evidence: 'Доказательства', Document: 'Документы', Quiz: 'Вопросы',
+  Other: 'Дополнительно', True: 'Истинная', Bad: 'Плохая', Normal: 'Обычная',
+  Good: 'Хорошая', Main: 'Основная', Side: 'Побочная', Variant: 'Вариант',
+}).map(([code, label]) => [normalizeCode(code), label]));
+
+export function categoryLabel(value) {
+  return categories.get(normalizeCode(value)) ?? value;
+}
+
+const statuses = new Map(Object.entries({
+  verified: 'Проверен', unverified: 'Не проверен', partial: 'Частично проверен',
+  demo: 'Демо', official: 'Официальный источник', secondary: 'Вторичный источник',
+  credits: 'Титры', walkthrough: 'Прохождение', confirmed: 'Подтверждено',
+  unknown: 'Нет сведений', pending: 'Ожидает проверки', reference: 'Справочник',
+}));
+
+export function isVerified(value) {
+  return normalizeCode(value) === 'verified';
+}
+
+export function verificationLabel(value) {
+  return statuses.get(normalizeCode(value)) ?? value;
 }
